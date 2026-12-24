@@ -16,7 +16,7 @@ import { AVATAR_TINT } from './gear.js'
 const UNIT = PLAYER_DIMS.height / RIG_HEIGHT
 const HIP = 2.4 * UNIT
 const TORSO_MID = 3.6 * UNIT
-const POOL = 13 // clones, the ones being built, the cauldron's helper and fallen ones
+const POOL = 14 // clones, the ones being built, the cauldron's helper and fallen ones
 
 const a = new Quaternion()
 const b = new Quaternion()

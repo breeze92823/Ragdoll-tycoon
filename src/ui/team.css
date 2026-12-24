@@ -55,6 +55,10 @@
 .t-card u svg { width: 18px; }
 .t-card.shut .t-pic img { opacity: 0.35; } .t-card.shut { border-color: #59617c; } .t-card.shut .t-pic { background: #3b4259; }
 .t-buy { width: calc(100% - 14px); min-height: 44px; margin-top: 6px; border: 3px solid #05070d; border-radius: 11px; font-size: 19px; padding: 0; }
+.hud .team .t-buy small { display: block; font-size: 12px; line-height: 13px; color: #fff; }
+.t-train { line-height: 1.05; cursor: pointer; }
+.t-train.grey { font-size: 14px; }
+.t-card s { position: absolute; left: 5px; top: 3px; font-size: 21px; line-height: 1; text-decoration: none; color: #ffd23a; -webkit-text-stroke: 0.22em #15151f; paint-order: stroke fill; }
 .t-buy.green { background: #2fae52; } .t-buy.red { background: #c93a38; } .t-buy.grey { background: #4a5168; font-size: 14px; }
 .t-all { margin: auto; padding: 40px; font-size: 20px; color: #9fe8b6; }
 .t-hand { position: absolute; left: -44px; bottom: 4px; font-size: 46px; line-height: 1; z-index: 2; pointer-events: none; animation: t-poke 0.7s infinite; }
@@ -76,7 +80,7 @@
   .t-tube > span { height: 26px; line-height: 19px; font-size: 13px; border-width: 2px; border-top-width: 3px; border-radius: 0 0 9px 9px; }
   .t-lower { margin-top: 7px; gap: 8px; } .t-lower section { padding: 5px 7px 2px; border-radius: 11px; } .t-lower h3 { font-size: 14px; margin-bottom: 3px; } .t-lower h3 small { font-size: 11px; }
   .t-list { gap: 7px; padding-bottom: 4px; } .t-card { padding-bottom: 4px; border-radius: 11px; } .t-card > b { font-size: 14px; margin-top: 2px; } .t-card p { display: none; } .t-stats { font-size: 13px; margin-top: 0; } .t-stats svg { width: 14px; }
-  .t-buy { font-size: 15px; margin-top: 3px; border-width: 2px; } .t-buy.grey { font-size: 12px; }
+  .t-buy { font-size: 15px; margin-top: 3px; border-width: 2px; } .t-buy.grey { font-size: 12px; } .hud .team .t-buy small { font-size: 10.5px; line-height: 11px; } .t-card s { font-size: 16px; }
   .t-card u { width: 25px; height: 25px; top: 3px; right: 3px; }
   .t-pic em { font-size: 10px; line-height: 14px; }
 }
@@ -90,5 +94,5 @@
   .t-lower { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
   .t-lower h3 { font-size: 17px; margin-bottom: 4px; } .t-lower h3 small { font-size: 12px; }
   .t-card > b { font-size: 16px; } .t-card p { font-size: 11.5px; }
-  .t-buy { font-size: 17px; } .t-buy.grey { font-size: 13px; }
+  .t-buy { font-size: 17px; } .t-buy.grey { font-size: 13px; } .t-train.grey { font-size: 12px; }
 }

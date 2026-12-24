@@ -2,6 +2,7 @@
 import './hud.css'
 import * as bloxity from '../bloxity.js'
 import { LIFE, LIVES, NEWCOMER, SHIELD, TEAMS, WEAPONS } from '../config.js'
+import { nextUnlock } from '../sim/base.js'
 
 const SVG = {
   skull: '<svg viewBox="0 0 32 32"><path d="M16 3C8 3 4 8 4 14c0 4 2 6 4 8v4c0 2 1 3 3 3h10c2 0 3-1 3-3v-4c2-2 4-4 4-8 0-6-4-11-12-11z" fill="#fff" stroke="#15151f" stroke-width="2"/><circle cx="11" cy="15" r="3.4" fill="#15151f"/><circle cx="21" cy="15" r="3.4" fill="#15151f"/><path d="M16 19l-2 3h4zM13 25v3M16 25v3M19 25v3" stroke="#15151f" stroke-width="1.6"/></svg>',
@@ -22,7 +23,7 @@ const $ = (tag, cls, parent, html = '') => {
 const money = (v) => (v < (innerWidth < 560 ? 1e4 : 1e5) ? `$${v.toLocaleString('en-US')}` : v < 1e6 ? `$${(Math.floor(v / 100) / 10).toFixed(1)}K` : `$${(Math.floor(v / 1e4) / 100).toFixed(2)}M`)
 const teamColor = (t) => (t < 0 ? '#ff7a72' : t === 0 ? '#7dff8d' : (TEAMS[t] ?? TEAMS[1]).color)
 const PRAISE = [[25, 'UNSTOPPABLE!'], [18, 'AMAZING!'], [12, 'GREAT!'], [6, 'NICE!']]
-const MULTI = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'MEGA KILL']
+const MULTI = { 3: 'TRIPLE KILL!', 5: 'MEGA KILL!' } // once each per chain; the rest stay small
 
 export class Hud {
   constructor(settings, { onSetting, onReset, onOpen }) {
@@ -31,10 +32,14 @@ export class Hud {
     this.callbacks = { onSetting, onReset, onOpen }
     this.cash = $('div', 'z cash', r, '<b>$0</b>')
     this.cashText = this.cash.firstChild
-    this.objective = $('div', 'z objective', r, `<div class="o-text"></div><div class="o-bar"><i></i><span></span><em></em></div><div class="o-shield"></div>`)
+    this.objective = $('div', 'z objective', r, `<div class="o-text"></div><div class="o-bar"><i></i><span></span><em></em></div><div class="o-shield"></div><div class="o-next"><div><i></i><span></span></div><b></b></div>`)
     this.oText = this.objective.children[0]
     this.oBar = this.objective.children[1]
     this.oShield = this.objective.children[2]
+    this.oNext = this.objective.children[3]
+    this.nextBar = this.oNext.querySelector('i')
+    this.nextText = this.oNext.querySelector('span')
+    this.nextReady = this.oNext.querySelector('b')
     this.stats = $('div', 'z stats', r, `<div class="kills">${SVG.skull}<b>0</b></div><div class="clones">Clones: <b>0</b></div>`)
     this.killsText = this.stats.querySelector('.kills b')
     this.clonesText = this.stats.querySelector('.clones b')
@@ -106,17 +111,19 @@ export class Hud {
   async warm() {
     const root = this.root
     const next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 110)))
-    const keep = [this.combo, this.announceEl, this.callout, this.prompt, this.status, this.streak, this.vignette, this.oBar, this.oShield, this.titleEl].map((e) => [e, e.className])
+    const keep = [this.combo, this.announceEl, this.callout, this.prompt, this.status, this.streak, this.vignette, this.oBar, this.oShield, this.oNext, this.titleEl].map((e) => [e, e.className])
     root.classList.add('started')
     this.oBar.children[2].innerHTML = SVG.katana + SVG.cash
     this.titleEl.firstChild.textContent = 'OUTPOST FORTRESS'
     this.titleEl.firstChild.className = 'slam-a'
     this.oShield.textContent = 'Protected until your first clone! 0123456789'
+    this.nextText.textContent = 'Spearman Clone: $0,123 / $45,678'
+    this.nextReady.textContent = '9 READY TO BUY'
     this.titleEl.classList.add('on')
     for (const cls of ['elim', 'finish', 'multi', 'gold']) {
       this.announceEl.className = `z announce on ${cls}`
       this.announceEl.innerHTML = '<b class="slam-a" data-text="DOWN FOR GOOD! ELIMINATED! x0123456789">DOWN FOR GOOD! ELIMINATED! x0123456789</b><span>Clone <em>+$0123456789</em></span>'
-      for (const e of [this.combo, this.callout, this.prompt, this.status, this.streak, this.oBar, this.oShield]) e.classList.add('on')
+      for (const e of [this.combo, this.callout, this.prompt, this.status, this.streak, this.oBar, this.oShield, this.oNext]) e.classList.add('on')
       this.combo.classList.toggle('hot', cls !== 'elim')
       for (let t = -1; t < 5; t++) this.feedLine("Capt. Crumb's Clone", t, 'Brawler Blockbeard Lady Wobble', 4 - t)
       this.comboWord.textContent = 'NICE! GREAT!'
@@ -133,7 +140,7 @@ export class Hud {
     this.comboWord.textContent = ''
     root.classList.toggle('started', !!this.cache.started)
     await this.warmMenu?.(next)
-    this.cache.obar = this.cache.orew = this.cache.shield = undefined
+    this.cache.obar = this.cache.orew = this.cache.shield = this.cache.next = this.cache.ready = undefined
   }
 
   // --- Values ----------------------------------------------------------------------
@@ -163,6 +170,7 @@ export class Hud {
       if (v) this.oShield.textContent = v
     })
     const t = sim.teams[0]
+    this.updateNext(sim)
     const started = sim.director.stage !== 'pad' && sim.director.stage !== 'build'
     this.set('started', started, (v) => this.root.classList.toggle('started', v))
     this.set('kills', t.kills, (v) => (this.killsText.textContent = v))
@@ -208,6 +216,22 @@ export class Hud {
     for (const l of this.lines) l.t -= dt
     while (this.lines.length && this.lines[0].t <= 0) this.lines.shift().el.remove()
     if ((this.zoneT -= dt) <= 0) this.measure()
+  }
+
+  // What to save up for, once the first steps are done.
+  updateNext(sim) {
+    const u = sim.director.stage === 'goals' ? nextUnlock(sim, 0) : null
+    const cash = Math.round(this.shownCash) // in step with the counter above it
+    this.set('next', u ? `${u.name}: ${money(Math.min(cash, u.price))} / ${money(u.price)}` : '', (v) => {
+      this.oNext.classList.toggle('on', !!v)
+      if (!v) return
+      this.nextText.textContent = v
+      this.nextBar.style.transform = `scaleX(${Math.min(1, cash / (u.price || 1))})`
+    })
+    this.set('ready', u?.ready ?? 0, (v) => {
+      this.nextReady.textContent = v ? `${v} READY TO BUY` : ''
+      this.nextReady.classList.toggle('on', v > 0)
+    })
   }
 
   updatePrompt(sim, prompt) {
@@ -263,7 +287,11 @@ export class Hud {
     if (key && this.current?.key === key) this.announceT = 0
   }
   kill(name, cash, n, finished) {
-    this.announce(n > 1 ? `${MULTI[Math.min(n, 5)]}!` : finished ? 'DOWN FOR GOOD!' : 'ELIMINATED!', n > 1 ? 'multi' : finished ? 'finish' : 'elim', `${name} <em>+$${cash}</em>`, 0.95, 'kill')
+    const sub = `${name} <em>+$${cash}</em>`
+    // A key of its own, so the next kill does not wipe a big one off the screen.
+    if (MULTI[n]) this.announce(MULTI[n], 'multi', sub, 1.3, 'multi')
+    else this.announce(finished ? 'DOWN FOR GOOD!' : 'ELIMINATED!', finished ? 'finish' : 'elim', sub, 0.95, 'kill')
+    if (n === 2) this.call('Double kill!')
   }
   updateQueue(dt) {
     this.announceT -= dt

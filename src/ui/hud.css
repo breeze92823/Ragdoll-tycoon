@@ -23,6 +23,14 @@
 .o-bar em svg { width: 30px; }
 .o-shield { display: none; padding: 3px 14px 4px; border-radius: 12px; background: #17455c; border: 2px solid #8fe9ff; color: #d9f8ff; font-size: 19px; white-space: nowrap; }
 .o-shield.on { display: block; }
+/* What to save up for, right under the cash. */
+.o-next { order: -1; display: none; align-items: center; justify-content: center; gap: 8px; }
+.o-next.on { display: flex; }
+.o-next div { position: relative; width: 300px; height: 22px; background: #20222e; border: 3px solid #0d0e15; border-radius: 9px; overflow: hidden; }
+.o-next i { position: absolute; inset: 0; background: #2f9be8; transform-origin: 0 50%; transition: transform 0.25s; will-change: transform; }
+.o-next span { position: absolute; inset: 0; text-align: center; font-size: 15px; line-height: 22px; white-space: nowrap; }
+.o-next b { display: none; padding: 0 9px; height: 24px; line-height: 24px; border-radius: 9px; background: #23913f; border: 2px solid #0d0e15; font-size: 13px; white-space: nowrap; }
+.o-next b.on { display: block; }
 .gear { top: calc(12px + var(--t)); right: calc(14px + var(--r)); width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(18, 19, 28, var(--ui-alpha, 0.86)); pointer-events: auto; cursor: pointer; display: grid; place-items: center; padding: 0; }
 .gear svg { width: 28px; }
 
@@ -157,6 +165,7 @@
   .objective { top: calc(var(--res-bar) + 2px); width: calc(100vw - 2 * 280px); min-width: 0; gap: 4px; }
   .o-text { font-size: 16px; }
   .o-shield { font-size: 13px; padding: 1px 10px 2px; }
+  .o-next { gap: 5px; } .o-next div { width: 210px; height: 14px; border-width: 2px; } .o-next span { font-size: 11px; line-height: 14px; } .o-next b { font-size: 10px; height: 15px; line-height: 15px; padding: 0 6px; }
   .o-bar { height: 16px; width: 72%; border-width: 2px; } .o-bar span { font-size: 12px; line-height: 14px; } .o-bar em { width: 28px; height: 28px; right: -18px; border-width: 2px; } .o-bar em svg { width: 20px; }
   .stats { top: calc(var(--res-h) + 4px); font-size: 17px; left: calc(14px + var(--l)); display: flex; gap: 14px; align-items: center; } .stats svg { width: 18px; } .stats .kills { gap: 4px; }
   .feed { top: calc(var(--res-h) + 25px); width: 230px; height: 32px; font-size: 11.5px; } .line { height: 16px; gap: 4px; } .line svg { width: 12px; } .line:nth-last-child(n + 3) { display: none; }
@@ -178,6 +187,7 @@
   .objective { top: calc(var(--res-h) + 8px); width: calc(100vw - 28px); min-width: 0; gap: 5px; }
   .o-text { font-size: 19px; }
   .o-shield { font-size: 13px; padding: 0 10px 1px; margin-top: -3px; }
+  .o-next { gap: 5px; } .o-next div { width: 224px; height: 17px; border-width: 2px; } .o-next span { font-size: 12.5px; line-height: 17px; } .o-next b { font-size: 11px; height: 18px; line-height: 18px; padding: 0 6px; }
   .o-bar { height: 19px; width: 220px; } .o-bar span { font-size: 14px; line-height: 16px; } .o-bar em { width: 32px; height: 32px; } .o-bar em svg { width: 22px; }
   .stats { top: calc(var(--res-h) + 84px); font-size: 19px; left: calc(14px + var(--l)); } .stats svg { width: 21px; } .stats .kills { gap: 5px; }
   .feed { top: calc(var(--res-h) + 136px); width: 236px; height: 60px; font-size: 11.5px; } .line { height: 20px; } .line svg { width: 13px; } .line:nth-last-child(n + 4) { display: none; }
@@ -229,6 +239,7 @@
   .touch-ui .o-bar span { font-size: 10px; line-height: 11px; }
   .touch-ui .o-bar em { width: 20px; height: 20px; right: -15px; } .touch-ui .o-bar em svg { width: 14px; }
   .touch-ui .o-shield { font-size: 11px; padding: 0 8px 1px; border-width: 1px; }
+  .touch-ui .o-next { max-width: 100%; } .touch-ui .o-next div { flex: 0 1 190px; min-width: 0; height: 11px; border-width: 1px; border-radius: 6px; } .touch-ui .o-next span { font-size: 9.5px; line-height: 11px; } .touch-ui .o-next b { font-size: 8.5px; height: 12px; line-height: 12px; padding: 0 4px; border-width: 1px; }
 
   .touch-ui .stats { left: auto; right: calc(var(--r) + var(--pad)); top: var(--under); font-size: 14px; gap: 10px; } .touch-ui .stats svg { width: 15px; }
   .touch-ui .feed { left: auto; right: calc(var(--r) + var(--pad)); top: calc(var(--under) + 18px); width: 220px; height: 30px; font-size: 10.5px; }

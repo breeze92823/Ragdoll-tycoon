@@ -1,7 +1,7 @@
 // World-space text, health bars, speech bubbles and damage numbers in a single draw call.
 // All strings are painted into one atlas up front, so nothing is uploaded during play.
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from 'three'
-import { BASE_LEVELS, CLONE_TYPES, FONT, MUTATIONS, TEAMS } from '../config.js'
+import { BASE_LEVELS, CLONE_TYPES, FONT, GOLDEN, MUTATIONS, TEAMS } from '../config.js'
 import { clamp, damp } from '../core/math.js'
 import { Quads } from './quads.js'
 
@@ -147,6 +147,22 @@ export class Labels {
     a.text('uses0', ' ', { size: 28 })
     a.text('shielded', 'New player – protected', { size: 28, color: '#8fe9ff' })
     a.text('blocked', 'SAFE', { size: 30, color: '#ffe27a', italic: true })
+    a.text('golden', 'GOLDEN BRAWLER', { color: '#ffd23a' })
+    a.text('goldenPay', `$${GOLDEN.reward}`, { color: '#6dff74' })
+    a.slot('crown', ROW, (g) => {
+      g.beginPath()
+      for (const [x, y] of [[8, 42], [4, 14], [16, 25], [26, 7], [36, 25], [48, 14], [44, 42]]) g.lineTo(x, y)
+      g.closePath()
+      g.lineJoin = 'round'
+      g.lineWidth = 7
+      g.strokeStyle = '#14141f'
+      g.stroke()
+      g.fillStyle = '#ffd23a'
+      g.fill()
+      g.fillStyle = '#ff4f6a'
+      for (const [x, y] of [[15, 35], [26, 33], [37, 35]]) g.fillRect(x - 2.5, y - 2.5, 5, 5)
+    })
+    for (const n of [1, 2]) a.text(`star${n}`, '★'.repeat(n), { size: 38, color: '#ffd23a', width: 10 })
     SPEECH.forEach((s, i) => a.text(`say${i}`, s, { size: 28, bubble: true, pad: 12 }))
     a.texture.needsUpdate = true
     this.quads = new Quads(scene, a.texture, 420, { depthTest: false, order: 30 })

@@ -1,7 +1,8 @@
 // Draws the simulation: character bodies, labels, bars, decals, and the reaction to events.
 import { Color, Matrix4, Vector3 } from 'three'
-import { BASE_LEVELS, CLONE_TYPES, COARSE_POINTER, LIFE, LIVES, MUTATIONS, SHIELD, SIM, TEAMS, WEAPONS, WORLD } from '../config.js'
-import { cloneName, guidePoint, levelOf, nearBoard, SLOTS, statsOf, usedCapacity } from '../sim/base.js'
+import { BASE_LEVELS, BOUNTY, CLONE_TYPES, COARSE_POINTER, GOLDEN, LIFE, LIVES, MUTATIONS, SHIELD, SIM, TEAMS, TRAINING, WEAPONS, WORLD } from '../config.js'
+import { cloneName, guidePoint, levelOf, nearBoard, SLOTS, statsOf, trainingOf, usedCapacity } from '../sim/base.js'
+import { isGolden } from '../sim/rewards.js'
 import { BASES, worldX, worldZ } from '../sim/layout.js'
 import { ACT } from '../sim/fighter.js'
 import { angleDiff, clamp, damp } from '../core/math.js'
@@ -83,13 +84,14 @@ export class Stage {
     const own = (u, v) => ({ x: worldX(BASES[0], u, v), z: worldZ(BASES[0], u, v) })
     this.padLabel = L.item({ ...own(WORLD.pad.u, WORLD.pad.v), y: 1.55, lines: [['machine', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
     this.brewPadLabel = L.item({ ...own(WORLD.cauldron.padU, WORLD.cauldron.padV), y: 1.55, lines: [['cauldron', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
+    this.goldenLabel = L.item({ lines: [['golden', 1], ['goldenPay', 0.95]], px: 27, max: 100, priority: 7, show: false })
     this.brewLabel = L.item({ ...own(WORLD.cauldron.u, WORLD.cauldron.v), y: 3.6, lines: [['cauldron', 1]], px: 24, max: 26, priority: 4 })
     // Per machine: its clone type, progress or ARMY FULL, and the room it takes. The first one also
     // shows the capacity of the whole base.
     this.machineLabels = BASES.map((b, i) => Array.from({ length: SLOTS }, (_, s) => {
       const { u, v } = WORLD.machines[s]
       const lines = [['type-', 0.8], ['blank', 0.8], ['uses1', 0.62]]
-      if (!s) lines.unshift(['capacity', 0.72], ['cap0/3', 1.15])
+      if (!s) lines.unshift(['capacity', 0.72], [CAP[BASE_LEVELS[0].capacity][0], 1.15])
       return L.item({ x: worldX(b, u, v), z: worldZ(b, u, v), y: 4.5, lines, px: i ? 19 : 24, max: i ? 17 : 32, priority: (i ? 1 : 5) - s * 0.1 })
     }))
   }
@@ -239,7 +241,7 @@ export class Stage {
         if (e.flag) hud.kill(sim.nameOf(a), e.v, sim.director.multi, a.lastFinish)
         break
       case 'multi':
-        A.play('multi', { rate: 0.9 + e.v * 0.08, vary: 0 })
+        if (e.v === 3 || e.v === 5) A.play('multi', { rate: 0.9 + e.v * 0.08, vary: 0 })
         break
       case 'streak':
         hud.setStreak(e.v)
@@ -363,6 +365,42 @@ export class Stage {
         this.notes.burst(me.x, 2, me.z, e.v, true)
         A.play('fanfare')
         A.dip(0.3, 1.5)
+        break
+      case 'bonus':
+        hud.announce(e.text === 'bounty' ? 'BOUNTY CLAIMED!' : 'GOLDEN BRAWLER DOWN!', 'gold', `<em>+$${e.v}</em>`, 2)
+        this.notes.burst(x, y, z, e.v, true)
+        A.play('fanfare')
+        A.dip(0.3, 1.5)
+        P.sparkle(x, 1.4, z, 26, 1, 0.8, 0.25, 1.8)
+        break
+      case 'golden':
+        this.reset(a) // it has just grown
+        P.ring(x, 0.1, z, 8, 1, 0.8, 0.25, 0.8)
+        P.sparkle(x, 1.6, z, 30, 1, 0.8, 0.25, 1.8)
+        A.play('mutant', { boost: 3 })
+        hud.announce('GOLDEN BRAWLER!', 'mut-golden', `<em>$${GOLDEN.reward}</em> for defeating it`, 2, 'golden')
+        break
+      case 'spree':
+        if (a === me) {
+          hud.announce(`${e.v} KILL SPREE!`, 'gold', 'without dying', 2, 'spree')
+          A.play('fanfare')
+          P.ring(x, 0.1, z, 7, 1, 0.8, 0.25, 0.7)
+        } else hud.feedText(`${sim.nameOf(a)}: ${e.v} kill spree!`, a.team)
+        break
+      case 'crown':
+        if (a === me) {
+          hud.call(`<span style="color:#ffd23a">You wear the crown!</span> There is a $${BOUNTY.reward} bounty on you.`, 3)
+          A.play('mutant', { boost: 2 })
+          P.sparkle(x, 2.4, z, 20, 1, 0.8, 0.25, 1.4)
+        } else hud.feedText(`${sim.nameOf(a)} wears the crown: $${BOUNTY.reward} bounty!`, a.team)
+        break
+      case 'train':
+        if (e.v) break
+        for (const f of sim.fighters) {
+          if (!f.alive || f.kind !== 'clone' || f.team !== 0 || f.type !== e.text) continue
+          P.ring(f.x, 0.1, f.z, 3.4, 1, 0.82, 0.3, 0.6)
+          P.sparkle(f.x, 1.4, f.z, 12, 1, 0.82, 0.3, 1.4)
+        }
         break
       case 'celebrate':
         hud.announce('BASE DEFENDED!', 'gold', '', 2.6)
@@ -802,6 +840,17 @@ export class Stage {
       it.y = s.y + (f.state === LIFE.DOWNED ? 1.35 : 2.55)
     }
     const slim = L.slim
+    this.goldenLabel.show = false
+    for (const f of sim.fighters) {
+      if (!f.alive || !isGolden(f)) continue
+      const s = this.show[f.id]
+      Object.assign(this.goldenLabel, { show: true, x: s.x, y: s.y + 3.35, z: s.z })
+    }
+    const king = sim.crown >= 0 ? sim.fighters[sim.teams[sim.crown].hero] : null
+    if (king?.alive && !(king.player && this.firstPerson)) {
+      const s = this.show[king.id]
+      L.icon('crown', s.x, s.y + (king.state === LIFE.DOWNED ? 1.35 : 2.55), s.z, 38 * slim, king.player ? 16 : 46 * slim)
+    }
     for (let i = 0; i < MAXF; i++) {
       const f = sim.fighters[i]
       if (!f.active || f.state === LIFE.DEAD || f.player) continue
@@ -809,7 +858,9 @@ export class Stage {
       const d = Math.hypot(s.x - me.x, s.z - me.z)
       if (d > 24) continue
       const top = s.y + 2.25 * Math.max(1, f.stats.h) + (f.stats.h > 1.1 ? 0.15 : 0)
-      if (f.mut && f.state !== LIFE.DOWNED) L.mutant(f, s.x, top + 0.42, s.z, clamp((24 - d) / 4, 0, 1))
+      const stars = f.kind === 'clone' && f.state !== LIFE.DOWNED ? TRAINING.stars.filter((l) => trainingOf(sim.teams[f.team], f.type) >= l).length : 0
+      if (stars) L.icon(STARS[stars], s.x, top + (f.mut ? 0.95 : 0.4), s.z, 21 * slim, 0, clamp((24 - d) / 4, 0, 1))
+      if (f.mut && f.kind === 'clone' && f.state !== LIFE.DOWNED) L.mutant(f, s.x, top + 0.42, s.z, clamp((24 - d) / 4, 0, 1))
       if (f.state === LIFE.DOWNED) {
         const ally = f.team === 0
         if (f.reviver >= 0) L.bar(s.x, 1.15, s.z, 64 * slim, 9 * slim, f.reviveP, GREEN)
@@ -854,6 +905,7 @@ const HELPING = { grounded: true, vx: 0, vz: 0, vy: 0, stats: statsOf('clone', '
 const STILL = { grounded: true, vx: 0, vz: 0, vy: 0 }
 const CAP = Object.fromEntries(BASE_LEVELS.map(({ capacity: c }) => [c, Array.from({ length: c + 1 }, (_, i) => `cap${i}/${c}`)]))
 const TYPE_LABEL = Object.fromEntries(['', ...Object.keys(CLONE_TYPES)].map((k) => [k, `type-${k}`]))
+const STARS = ['', 'star1', 'star2']
 const USES = ['uses0', 'uses1', 'uses2', 'uses3']
 const HELPER = { ...statsOf('clone', 'clone'), type: STIRRER }
 const GREEN = [0.25, 0.92, 0.42]

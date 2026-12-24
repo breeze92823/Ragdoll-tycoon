@@ -254,6 +254,11 @@ team = new TeamMenu(hud.root, {
     if (no === 'cash') tracker.count(`Shop:NoCash:${type}`)
     return no
   },
+  train(type) {
+    const no = net.online ? net.train(type) : base.trainClone(sim, 0, type)
+    if (no === 'cash') tracker.count(`Shop:NoCash:train_${type}`)
+    return no
+  },
   assign: (slot, type) => (net.online ? net.assign(slot, type) : base.assignClone(sim, 0, slot, type)),
   // The battle goes on behind it; only this player's input stops.
   onOpen(open) {

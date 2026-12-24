@@ -51,14 +51,14 @@ test('capacity counts downed clones; production resumes only after a full death'
   s.down(c, foe)
   s.fighters.forEach((f) => (f.intent.reviveId = -1))
   s.ai.reviveJob = () => false
-  run(s, LIVES.downTime - 0.5, () => assert.ok(s.cloneCount(0) <= 3))
+  run(s, LIVES.downTime - 0.5, () => assert.ok(s.cloneCount(0) <= BASE_LEVELS[0].capacity))
   assert.equal(c.state, LIFE.DOWNED)
   assert.equal(s.machines[0][0].progress, 0)
   run(s, 1)
-  assert.equal(s.cloneCount(0), 2)
+  assert.equal(s.cloneCount(0), BASE_LEVELS[0].capacity - 1)
   assert.ok(s.machines[0][0].progress > 0)
   run(s, 9)
-  assert.equal(s.cloneCount(0), 3)
+  assert.equal(s.cloneCount(0), BASE_LEVELS[0].capacity)
 })
 
 test('a closed gate stops walking, sprinting and knockback in both directions, for everyone', () => {

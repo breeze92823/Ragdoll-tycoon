@@ -44,7 +44,7 @@ test('evolving costs its price once, never without the cash, and stops at the la
   assert.deepEqual([s.teams[0].level, s.teams[0].cash], [1, cost - 1])
   s.teams[0].cash = cost + 5
   assert.equal(evolve(s, 0), '')
-  assert.deepEqual([s.teams[0].level, s.teams[0].cash, s.teams[0].capacity], [2, 5, 4])
+  assert.deepEqual([s.teams[0].level, s.teams[0].cash, s.teams[0].capacity], [2, 5, BASE_LEVELS[2].capacity])
   s.teams[0].cash = 1e9
   assert.equal(evolve(s, 0), '')
   assert.equal(evolve(s, 0), 'max')
@@ -81,11 +81,12 @@ test('machines: only owned clones in open slots; one type may fill several', () 
   assert.equal(assignClone(s, 0, 0, 'boxer'), '')
   assert.equal(assignClone(s, 0, 1, 'boxer'), '')
   run(s, 40)
-  assert.deepEqual(types(s), ['boxer', 'boxer', 'boxer'])
+  assert.deepEqual(types(s), Array(BASE_LEVELS[1].capacity).fill('boxer'))
 })
 
 test('all machines share the capacity, a Sumo takes two places and is not crowded out', () => {
   const s = quiet({ ...READY, baseLevel: 1, clones: ['sumo'], machines: ['clone', 'sumo'] })
+  s.teams[0].capacity = 3
   let peak = 0
   const each = () => (peak = Math.max(peak, usedCapacity(s, 0)))
   run(s, 60, each)

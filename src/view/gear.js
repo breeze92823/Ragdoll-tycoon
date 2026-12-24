@@ -118,7 +118,7 @@ const rgb = (hex) => {
   return [c.r, c.g, c.b]
 }
 // How far a mutation pulls every colour of a body toward its own.
-const TINT = { giant: ['#8fe065', 0.16], frost: ['#a5e6ff', 0.66], shadow: ['#2f1258', 0.8], golden: ['#ffc21c', 0.76] }
+const TINT = { giant: ['#8fe065', 0.16], frost: ['#a5e6ff', 0.66], shadow: ['#2f1258', 0.8], golden: ['#ffa800', 0.9] }
 const TINTS = Object.fromEntries(MUT_KEYS.map((k) => [k, { c: rgb(TINT[k][0]), k: TINT[k][1] }]))
 export function tinted(color, mut) {
   const t = TINTS[mut]

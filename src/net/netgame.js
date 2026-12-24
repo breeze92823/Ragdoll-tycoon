@@ -8,7 +8,7 @@ import { ACT } from '../sim/fighter.js'
 import { collide } from '../sim/nav.js'
 import { decodeSnapshot, NET_RATE, ROOM_SIZE, swapSlot, toServer } from '../sim/protocol.js'
 import { describe, STAGE } from '../sim/director.js'
-import { checkBuy, checkEvolve, packBase, refreshBlocks, setLevel } from '../sim/base.js'
+import { checkBuy, checkEvolve, checkTrain, readTraining, packBase, refreshBlocks, setLevel } from '../sim/base.js'
 import { hasServer, joinRoom, wantsRoomNow } from './net.js'
 
 const DELAY = 0.1 // s the others are drawn behind, so there is always a newer snapshot to blend to
@@ -305,7 +305,7 @@ export class NetGame {
         f.active = true
         f.uid = s.uid
         f.look = s.team >= 0 ? TEAMS[s.team].look : 5
-        if (s.type) f.setType(s.type, s.mut)
+        if (s.type || s.mut) f.setType(s.type, s.mut)
         f.y = f.py = s.y
       }
       if (s.kind === 'hero') sim.teams[s.team].hero = i
@@ -326,6 +326,7 @@ export class NetGame {
     }
     this.applyOwn(snap.fighters.find((s) => s && s.kind === 'hero' && s.team === 0))
     if (effects) for (const e of snap.events) this.event(e)
+    sim.crown = snap.crown
     sim.time = snap.time
   }
 
@@ -436,9 +437,10 @@ export class NetGame {
   }
 
   applyTeams() {
-    const { teams, me } = this.teamsMsg
+    const { teams, training, me } = this.teamsMsg
     this.teamsMsg = null
     teams.forEach(([cash, kills], seat) => Object.assign(this.sim.teams[this.local(seat)], { cash, kills }))
+    training?.forEach((code, seat) => readTraining(this.sim.teams[this.local(seat)], code))
     this.director.apply(me)
   }
 
@@ -468,6 +470,7 @@ export class NetGame {
     } else if (e.type === 'streak') sim.emit('streak', null, null, 0, 0, 0, 0, 0, e.v)
     else if (e.type === 'shield') sim.emit('shieldEnd', me, null, me.x, 1, me.z, 0, 0, 0, false, e.text)
     else if (e.type === 'weapon' && WEAPONS[e.text]) sim.emit('weapon', me, null, e.x, 1, e.z, 0, 0, 0, false, e.text)
+    else if (e.type === 'bonus') sim.emit('bonus', me, null, e.x, 1, e.z, 0, 0, e.v, false, e.text)
     else if (e.type === 'goal') sim.emit('goal', me, null, e.x, 1, e.z, 0, 0, e.v ?? ECONOMY.heroKill)
   }
 
@@ -557,6 +560,11 @@ export class NetGame {
   buy(type) {
     const no = checkBuy(this.sim, 0, type)
     if (!no) this.room?.send('buy', type)
+    return no
+  }
+  train(type) {
+    const no = checkTrain(this.sim, 0, type)
+    if (!no) this.room?.send('train', type)
     return no
   }
   assign(slot, type) {

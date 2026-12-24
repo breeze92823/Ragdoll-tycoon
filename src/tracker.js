@@ -1,7 +1,7 @@
 // Turns the battle into analytics: which first steps, goals and base levels the player gets
 // through, and what they earn and spend. Reads the simulation only, solo and in rooms alike, and
 // only this player's side of it. `out` is analytics.js (or a recorder in the tests).
-import { BASE_LEVELS, CLONE_TYPES, GOALS } from './config.js'
+import { BASE_LEVELS, CLONE_TYPES, GOALS, TRAINING } from './config.js'
 import { MAX_LEVEL, TYPE_KEYS } from './sim/base.js'
 
 // Numbered, because funnels sort nothing. Rooms skip the opening fight. The two names without a
@@ -45,7 +45,7 @@ export class Tracker {
     const { sim } = this
     const t = sim.teams[0]
     const d = sim.director
-    return { step: STEPS[d.stage] ?? '99_done', goal: d.goal, level: t.level, owned: t.owned }
+    return { step: STEPS[d.stage] ?? '99_done', goal: d.goal, level: t.level, owned: t.owned, training: [...t.training] }
   }
 
   readEvents() {
@@ -56,6 +56,7 @@ export class Tracker {
         this.earn(e.flag ? 'kill' : 'clone_kill', e.v)
         this.count(e.flag ? 'Combat:Kills' : 'Combat:CloneKills')
       } else if (e.type === 'goal') this.earn('goal', e.v)
+      else if (e.type === 'bonus') this.earn(e.text, e.v) // bounty, golden
       else if (e.type === 'death' && e.a === sim.player) this.count('Combat:Deaths')
     }
   }
@@ -88,6 +89,9 @@ export class Tracker {
     }
     const bought = b.owned & ~a.owned
     if (bought) TYPE_KEYS.forEach((k, i) => bought & (1 << i) && this.out.cash('Sink', CLONE_TYPES[k].price, 'clone', k))
+    TYPE_KEYS.forEach((k, i) => {
+      for (let l = a.training[i]; l < b.training[i]; l++) this.out.cash('Sink', TRAINING.prices[l], 'training', k)
+    })
   }
 
   // Each step once per page, so a restart or a new account does not count twice.
@@ -115,5 +119,5 @@ export class Tracker {
   }
 }
 
-const goalName = (g) => (GOALS[g] ? `${g + 1}_${GOALS[g].kills}_kills` : '') // the last goal repeats: counted once
+const goalName = (g) => (GOALS[g] ? `${g + 1}_${GOALS[g].n}_${GOALS[g].kind}` : '') // after the last one the goals repeat: counted once
 const levelName = (l) => (l <= MAX_LEVEL ? `${l}_${BASE_LEVELS[l].name}` : '')

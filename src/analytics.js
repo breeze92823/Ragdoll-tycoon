@@ -69,7 +69,7 @@ export async function start({ onLeave }) {
     G.configureAvailableCustomDimensions02(['touch', 'desktop'])
     G.configureAvailableCustomDimensions03(['solo', 'online'])
     G.configureAvailableResourceCurrencies(['cash'])
-    G.configureAvailableResourceItemTypes(['earned', 'base', 'clone'])
+    G.configureAvailableResourceItemTypes(['earned', 'base', 'clone', 'training'])
     G.setCustomDimension01(dims.account)
     G.setCustomDimension02(COARSE_POINTER ? 'touch' : 'desktop')
     G.setCustomDimension03(dims.mode)

@@ -1,8 +1,8 @@
 // The Team menu: a tube per Clone Machine, the clones the player owns, and the ones still for sale.
 // It only shows the state of the base and asks for changes; the rules are in sim/base.js.
 import './team.css'
-import { BASE_LEVELS, CLONE_TYPES } from '../config.js'
-import { checkBuy, GUIDE, owns, SLOTS, slotLevel, statsOf, TYPE_KEYS, unlockLevel } from '../sim/base.js'
+import { BASE_LEVELS, CLONE_TYPES, TRAINING } from '../config.js'
+import { checkBuy, checkTrain, GUIDE, MAX_TRAINING, owns, SLOTS, slotLevel, statsOf, trainingOf, trainingPrice, TYPE_KEYS, unlockLevel } from '../sim/base.js'
 
 const LOCK = '<svg viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="3"/><rect x="4" y="11" width="16" height="11" rx="2.5" fill="currentColor"/></svg>'
 const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>'
@@ -21,15 +21,15 @@ const el = (tag, cls, parent, html = '') => {
 }
 const cash = (v) => `$${v.toLocaleString('en-US')}`
 // Shown with the plain clone as 100. Damage counts how fast the type hits.
-const numbers = (type) => {
-  const s = statsOf('clone', type)
+const numbers = (type, level = 0) => {
+  const s = statsOf('clone', type, '', level)
   const c = statsOf('clone', 'clone')
   return [Math.round((s.hp / c.hp) * 100), Math.round(((s.damage * s.attack) / (c.damage * c.attack)) * 100)]
 }
 const upper = (type) => CLONE_TYPES[type].name.toUpperCase()
 
 export class TeamMenu {
-  // hooks: sim, portraits, buy(type) and assign(slot, type) -> '' or a refusal, onOpen(open), sound(name)
+  // hooks: sim, portraits, buy(type), train(type) and assign(slot, type) -> '' or a refusal, onOpen(open), sound(name)
   constructor(root, hooks) {
     Object.assign(this, hooks)
     this.on = false
@@ -92,9 +92,9 @@ export class TeamMenu {
     this.message.innerHTML = html
     this.message.classList.toggle('bad', bad)
   }
-  refuse(why, type = '') {
-    const need = type && CLONE_TYPES[type].price - this.sim.teams[0].cash
-    this.say({ cash: `Need ${cash(need || 0)} more`, locked: 'Evolve your base first', early: 'Win your first fight first' }[why] ?? 'Not possible right now', true)
+  refuse(why, price = 0) {
+    const need = price - this.sim.teams[0].cash
+    this.say({ cash: `Need ${cash(Math.max(0, need))} more`, locked: 'Evolve your base first', early: 'Win your first fight first', max: 'Fully trained!' }[why] ?? 'Not possible right now', true)
     this.sound('denied')
   }
 
@@ -105,7 +105,8 @@ export class TeamMenu {
     const t = sim.teams[0]
     const stage = sim.director.stage
     const money = TYPE_KEYS.map((k) => +(CLONE_TYPES[k].price <= t.cash)).join('')
-    const key = `${t.level}/${t.owned}/${sim.machines[0].map((m) => m.type)}/${money}/${stage}/${this.portraits.version}`
+    const drills = TYPE_KEYS.map((k) => `${trainingOf(t, k)}${checkTrain(sim, 0, k)}`)
+    const key = `${drills}/${t.level}/${t.owned}/${sim.machines[0].map((m) => m.type)}/${money}/${stage}/${this.portraits.version}`
     if (t.cash !== this.cash) {
       this.cash = t.cash
       this.cashText.textContent = cash(t.cash)
@@ -125,12 +126,19 @@ export class TeamMenu {
       e.querySelector('span').textContent = state === 'locked' ? `LOCKED · LV ${slotLevel(s)}` : type ? upper(type) : TYPE_KEYS.some((k) => owns(t, k) && !sim.machines[0].some((m) => m.type === k)) ? 'PICK A CLONE' : 'BUY A CLONE'
     })
     const card = (type, foot, cls = '') => {
-      const [hp, dmg] = numbers(type)
+      const level = trainingOf(t, type)
+      const [hp, dmg] = numbers(type, level)
+      const stars = TRAINING.stars.filter((l) => level >= l).length
       const c = CLONE_TYPES[type]
-      return `<div class="t-card ${cls}" data-type="${type}" style="--c:${c.color}"><div class="t-pic"><img alt="" draggable="false" src="${this.portraits.images[type] ?? ''}">${c.capacity > 1 ? `<em>${c.capacity} CAPACITY</em>` : ''}</div><b>${upper(type)}</b><p>${c.role}</p><div class="t-stats">${HEART}${hp}${BLADE}${dmg}</div>${foot}</div>`
+      return `<div class="t-card ${cls}" data-type="${type}" style="--c:${c.color}"><div class="t-pic"><img alt="" draggable="false" src="${this.portraits.images[type] ?? ''}">${c.capacity > 1 ? `<em>${c.capacity} CAPACITY</em>` : ''}${stars ? `<s>${'★'.repeat(stars)}</s>` : ''}</div><b>${upper(type)}</b><p>${c.role}</p><div class="t-stats">${HEART}${hp}${BLADE}${dmg}</div>${foot}</div>`
     }
     const equipped = (k) => sim.machines[0].some((m) => m.type === k)
-    this.mine.innerHTML = TYPE_KEYS.filter((k) => owns(t, k)).map((k) => card(k, (equipped(k) ? `<u>${TICK}</u>` : '') + (stage === GUIDE.SECOND && k === 'boxer' ? HAND : ''), equipped(k) ? 'worn' : '')).join('')
+    const drill = (k) => {
+      const no = checkTrain(sim, 0, k)
+      const level = trainingOf(t, k)
+      return `<button type="button" class="t-buy t-train ${no === 'max' || no === 'early' ? 'grey' : no ? 'red' : 'green'}">${no === 'max' ? 'FULLY TRAINED' : `<small>TRAIN ${level}/${MAX_TRAINING}</small>${cash(trainingPrice(t, k))}`}</button>`
+    }
+    this.mine.innerHTML = TYPE_KEYS.filter((k) => owns(t, k)).map((k) => card(k, drill(k) + (equipped(k) ? `<u>${TICK}</u>` : '') + (stage === GUIDE.SECOND && k === 'boxer' ? HAND : ''), equipped(k) ? 'worn' : '')).join('')
     this.shop.innerHTML = TYPE_KEYS.filter((k) => !owns(t, k)).sort((a, b) => unlockLevel(a) - unlockLevel(b) || CLONE_TYPES[a].price - CLONE_TYPES[b].price).map((k) => {
       const no = checkBuy(sim, 0, k)
       const { price } = CLONE_TYPES[k]
@@ -189,9 +197,18 @@ export class TeamMenu {
   }
   purchase(type) {
     const no = this.buy(type)
-    if (no) return this.refuse(no, type)
+    if (no) return this.refuse(no, CLONE_TYPES[type].price)
     this.slot = -1
     this.say(`${CLONE_TYPES[type].name} unlocked!`)
+    this.sound('built')
+  }
+
+  drill(type) {
+    const t = this.sim.teams[0]
+    const level = trainingOf(t, type) + 1
+    const no = this.train(type)
+    if (no) return this.refuse(no, trainingPrice(t, type))
+    this.say(`${CLONE_TYPES[type].name} trained to level ${level}: more health and damage!`)
     this.sound('built')
   }
 
@@ -201,9 +218,13 @@ export class TeamMenu {
       const type = e.target.closest('.t-buy') && e.target.closest('.t-card').dataset.type
       if (type) this.purchase(type)
     })
+    this.mine.addEventListener('click', (e) => {
+      const type = e.target.closest('.t-train') && e.target.closest('.t-card').dataset.type
+      if (type) this.drill(type)
+    })
     this.mine.addEventListener('pointerdown', (e) => {
       const card = e.target.closest('.t-card')
-      if (!card || e.button !== 0) return
+      if (!card || e.button !== 0 || e.target.closest('.t-train')) return
       this.drag = { id: e.pointerId, type: card.dataset.type, x: e.clientX, y: e.clientY, ghost: null }
     })
     const over = (e) => {
