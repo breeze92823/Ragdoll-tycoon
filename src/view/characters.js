@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { TEAMS } from '../config.js'
 import { compose, mul, setYXZ, transform } from '../core/quat.js'
+import { GEAR, GEAR_GEOMETRY, swordScale, tinted } from './gear.js'
+import { MUT_KEYS } from '../sim/base.js'
 import { LOOKS } from './looks.js'
 
 // Body measurements, shared with ragdolls.js.
@@ -35,9 +37,11 @@ const jq = new Float32Array(4)
 const kp = new Float32Array(3)
 const lq = new Float32Array(4)
 
-// Pose -> world transforms of the ten parts.
-export function forwardKinematics(p, x, y, z, yaw, out, o) {
-  const s = p[CH.SCALE]
+// Pose -> world transforms of the ten parts. w and h are the build: a Sumo is wide, a Dwarf short.
+export const headSize = (w, h) => Math.sqrt(w * h)
+export function forwardKinematics(p, x, y, z, yaw, out, o, w = 1, h = 1) {
+  const s = p[CH.SCALE] * h
+  const sw = p[CH.SCALE] * w
   const hip = (DIM.hipY + p[CH.Y]) * s
   setYXZ(rq, 0, p[CH.PITCH], yaw + p[CH.YAW], p[CH.ROLL])
   rp[0] = x + Math.sin(yaw) * p[CH.FWD] * s
@@ -52,12 +56,12 @@ export function forwardKinematics(p, x, y, z, yaw, out, o) {
   transform(jp, 0, rp, 0, tq, 0, 0, (DIM.torsoH + DIM.neck) * s, 0)
   setYXZ(lq, 0, p[CH.HX], p[CH.HY], p[CH.HZ])
   mul(jq, 0, tq, 0, lq, 0)
-  transform(out, o + STRIDE, jp, 0, jq, 0, 0, (DIM.head / 2) * s, 0)
+  transform(out, o + STRIDE, jp, 0, jq, 0, 0, (DIM.head / 2) * p[CH.SCALE] * headSize(w, h), 0)
   put(out, o + STRIDE, jq)
-  limb(out, o, PART.UA_L, tq, DIM.shoulderX * s, (DIM.torsoH / 2 + DIM.shoulderY) * s, p[CH.SLX], p[CH.SLY], p[CH.SLZ], DIM.upper * s, p[CH.EL], DIM.fore * s)
-  limb(out, o, PART.UA_R, tq, -DIM.shoulderX * s, (DIM.torsoH / 2 + DIM.shoulderY) * s, p[CH.SRX], p[CH.SRY], p[CH.SRZ], DIM.upper * s, p[CH.ER], DIM.fore * s)
-  limb(out, o, PART.TH_L, rq, DIM.hipX * s, 0, p[CH.LLX], 0, p[CH.LLZ], DIM.thigh * s, p[CH.KL], DIM.shin * s)
-  limb(out, o, PART.TH_R, rq, -DIM.hipX * s, 0, p[CH.LRX], 0, p[CH.LRZ], DIM.thigh * s, p[CH.KR], DIM.shin * s)
+  limb(out, o, PART.UA_L, tq, DIM.shoulderX * sw, (DIM.torsoH / 2 + DIM.shoulderY) * s, p[CH.SLX], p[CH.SLY], p[CH.SLZ], DIM.upper * s, p[CH.EL], DIM.fore * s)
+  limb(out, o, PART.UA_R, tq, -DIM.shoulderX * sw, (DIM.torsoH / 2 + DIM.shoulderY) * s, p[CH.SRX], p[CH.SRY], p[CH.SRZ], DIM.upper * s, p[CH.ER], DIM.fore * s)
+  limb(out, o, PART.TH_L, rq, DIM.hipX * sw, 0, p[CH.LLX], 0, p[CH.LLZ], DIM.thigh * s, p[CH.KL], DIM.shin * s)
+  limb(out, o, PART.TH_R, rq, -DIM.hipX * sw, 0, p[CH.LRX], 0, p[CH.LRZ], DIM.thigh * s, p[CH.KR], DIM.shin * s)
 }
 function put(out, o, q) {
   out[o + 3] = q[0]
@@ -270,15 +274,19 @@ function faceTexture() {
 
 // Lambert material with two per-instance colours, a white hit flash, a glow tint and
 // dithered fading (opaque, so no sorting).
-function partMaterial(params = {}) {
+// gear: vertices of other types' pieces collapse to a point.
+const GEAR_PICK = 'if (abs(gid - iG) > 0.5) transformed = vec3(0.0);'
+function partMaterial(params = {}, gear = false) {
   const m = new MeshLambertMaterial(params)
   const uv = !!params.map
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 iA; attribute vec3 iB; attribute vec4 iFx; ${uv ? '' : 'attribute float zone;'}
+        ${gear ? 'attribute float gid; attribute float iG;' : ''}
         varying vec3 vTint; varying vec4 vFx;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${gear ? GEAR_PICK : ''}
         vFx = iFx; ${uv ? 'vTint = vec3(1.0);' : 'vTint = zone > 1.5 ? iA * 0.42 : (zone > 0.5 ? iB : iA);'}`)
     if (uv) s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', 'vMapUv = (uv + iA.xy) * vec2(0.25, ' + (1 / LOOKS.length).toFixed(6) + ');')
     s.fragmentShader = s.fragmentShader
@@ -295,7 +303,7 @@ function partMaterial(params = {}) {
         outgoingLight = mix(outgoingLight, vec3(1.25), vFx.x);
         #include <opaque_fragment>`)
   }
-  m.customProgramCacheKey = () => (uv ? 'part-face' : 'part')
+  m.customProgramCacheKey = () => (uv ? 'part-face' : gear ? 'part-gear' : 'part')
   return m
 }
 
@@ -305,13 +313,18 @@ const srgb = (hex) => {
 }
 
 const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking })
+const gearDepth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking })
+gearDepth.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float gid; attribute float iG;').replace('#include <begin_vertex>', `#include <begin_vertex>\n${GEAR_PICK}`)
+}
+gearDepth.customProgramCacheKey = () => 'gear-depth'
 
 class Batch {
-  constructor(scene, geometry, material, cap, shadow) {
+  constructor(scene, geometry, material, cap, shadow, gear = false) {
     this.mesh = new InstancedMesh(geometry, material, cap)
     this.mesh.frustumCulled = false
     this.mesh.castShadow = shadow
-    this.mesh.customDepthMaterial = depth
+    this.mesh.customDepthMaterial = gear ? gearDepth : depth
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     this.n = 0
     this.cap = cap
@@ -324,10 +337,12 @@ class Batch {
     this.a = attr('iA', 3)
     this.b = attr('iB', 3)
     this.fx = attr('iFx', 4)
+    this.attrs = [this.mesh.instanceMatrix, this.a, this.b, this.fx]
+    if (gear) this.attrs.push((this.gid = attr('iG', 1)))
     scene.add(this.mesh)
   }
   // t: transforms, o: offset of a part, optional local offset + scale
-  add(t, o, sx, sy, sz, a, b, fx) {
+  add(t, o, sx, sy, sz, a, b, fx, id = 0) {
     const i = this.n
     if (i >= this.cap) return
     this.n++
@@ -335,11 +350,12 @@ class Batch {
     this.a.array.set(a, i * 3)
     this.b.array.set(b, i * 3)
     this.fx.array.set(fx, i * 4)
+    if (this.gid) this.gid.array[i] = id
   }
   flush() {
     this.mesh.count = this.n
     this.mesh.visible = this.n > 0
-    if (this.n) for (const a of [this.mesh.instanceMatrix, this.a, this.b, this.fx]) {
+    if (this.n) for (const a of this.attrs) {
       a.clearUpdateRanges()
       a.addUpdateRange(0, this.n * a.itemSize)
       a.needsUpdate = true
@@ -348,13 +364,29 @@ class Batch {
   }
 }
 
-const ht = new Float32Array(7)
+const PLAIN = { type: '', mut: '', w: 1, h: 1 }
+// Where gear attaches on the body being drawn: position + quaternion each.
+export const frames = { head: new Float32Array(7), torso: new Float32Array(7), left: new Float32Array(7), right: new Float32Array(7) }
+// The hand at the end of a forearm.
+function hold(t, a, s, out) {
+  transform(out, 0, t, a, t, a + 3, 0, -(DIM.fore / 2 - 0.05) * s, 0)
+  for (let i = 3; i < 7; i++) out[i] = t[a + i]
+}
+// A hand turned by the wrist.
+function aim(hand, wx, wz) {
+  setYXZ(lq, 0, wx, 0, wz)
+  mul(hq, 3, hand, 3, lq, 0)
+  hq[0] = hand[0]
+  hq[1] = hand[1]
+  hq[2] = hand[2]
+  return hq
+}
 const hq = new Float32Array(7)
 const fxv = new Float32Array(4)
 const faceUv = new Float32Array(3)
 
 export class CharacterRenderer {
-  constructor(scene, cap = 72) {
+  constructor(scene, cap = 92) {
     const mat = partMaterial()
     const D = DIM
     const torso = mergeGeometries([
@@ -377,52 +409,75 @@ export class CharacterRenderer {
     const face = new PlaneGeometry(0.46, 0.46)
     face.translate(0, -0.01, D.head / 2 + 0.006)
     this.face = new Batch(scene, face, partMaterial({ map: faceTexture(), alphaTest: 0.4, transparent: false }), cap, false)
-    this.batches = [this.torso, this.head, this.upper, this.fore, this.shin, ...this.hair, ...this.weapons, this.face]
-    this.looks = LOOKS.map((l) => ({ ...l, skinC: srgb(l.skin), hairC: srgb(l.hairColor), shirtC: srgb(l.shirt), pantsC: srgb(l.pants), shoesC: srgb(l.shoes) }))
+    const gearMat = partMaterial({}, true)
+    this.gear = Object.fromEntries(Object.entries(GEAR_GEOMETRY).map(([spot, make]) => [spot, new Batch(scene, make(), gearMat, cap * (spot === 'hand' ? 2 : 1), spot === 'hand', true)]))
+    this.batches = [...Object.values(this.gear), this.torso, this.head, this.upper, this.fore, this.shin, ...this.hair, ...this.weapons, this.face]
+    // [mutation][look]: the outfit in the colours of that mutation.
+    const outfit = (l, mut) => ({ ...l, skinC: tinted(srgb(l.skin), mut), hairC: tinted(srgb(l.hairColor), mut), shirtC: tinted(srgb(l.shirt), mut), pantsC: tinted(srgb(l.pants), mut), shoesC: tinted(srgb(l.shoes), mut) })
+    this.looks = Object.fromEntries(['', ...MUT_KEYS].map((mut) => [mut, LOOKS.map((l) => outfit(l, mut))]))
     this.teamColors = TEAMS.map((t) => srgb(t.color))
     this.neutral = srgb('#e8434a')
-    this.weaponColors = WEAPON_COLORS.map((p) => p.map(srgb))
+    this.weaponColors = Object.fromEntries(['', ...MUT_KEYS].map((mut) => [mut, WEAPON_COLORS.map((p) => p.map((c) => tinted(srgb(c), mut)))]))
   }
 
   // Adds one body for this frame. expr: 0 calm, 1 fierce, 2 hurt, 3 knocked out.
-  add(t, o, look, team, weapon, scale, flash, fade, glow, guard, expr, wx = 0, wz = 0) {
-    const l = this.looks[look]
+  // kit: { type, mut, w, h } of a clone; weapon: a sword mesh, -1 = none, armed = false: empty hands.
+  add(t, o, look, team, weapon, scale, flash, fade, glow, guard, expr, wx = 0, wz = 0, kit = PLAIN, armed = weapon >= 0) {
+    const l = this.looks[kit.mut][look]
     const tc = team >= 0 ? this.teamColors[team] : this.neutral
     fxv[0] = flash
     fxv[1] = fade
     fxv[2] = glow
     fxv[3] = guard
     const S = STRIDE
-    const s = scale
-    this.torso.add(t, o, s, s, s, l.shirtC, tc, fxv)
-    this.head.add(t, o + S, s, s, s, l.skinC, l.skinC, fxv)
+    const s = scale * kit.w
+    const sy = scale * kit.h
+    const hs = scale * headSize(kit.w, kit.h)
+    this.torso.add(t, o, s, sy, s, l.shirtC, tc, fxv)
+    this.head.add(t, o + S, hs, hs, hs, l.skinC, l.skinC, fxv)
     for (const p of [PART.UA_L, PART.UA_R]) {
-      this.upper.add(t, o + p * S, 0.28 * s, (DIM.upper + 0.06) * s, 0.3 * s, l.shirtC, l.shirtC, fxv)
-      this.fore.add(t, o + (p + 1) * S, s, s, s, l.shirtC, l.skinC, fxv)
+      this.upper.add(t, o + p * S, 0.28 * s, (DIM.upper + 0.06) * sy, 0.3 * s, l.shirtC, l.shirtC, fxv)
+      this.fore.add(t, o + (p + 1) * S, s, sy, s, l.shirtC, l.skinC, fxv)
     }
     for (const p of [PART.TH_L, PART.TH_R]) {
-      this.upper.add(t, o + p * S, 0.325 * s, (DIM.thigh + 0.06) * s, 0.35 * s, l.pantsC, l.pantsC, fxv)
-      this.shin.add(t, o + (p + 1) * S, s, s, s, l.pantsC, l.shoesC, fxv)
+      this.upper.add(t, o + p * S, 0.325 * s, (DIM.thigh + 0.06) * sy, 0.35 * s, l.pantsC, l.pantsC, fxv)
+      this.shin.add(t, o + (p + 1) * S, s, sy, s, l.pantsC, l.shoesC, fxv)
     }
-    if (l.hair >= 0) this.hair[l.hair].add(t, o + S, s, s, s, l.hairC, tc, fxv)
+    // Hats replace the hair, except on a clone without one.
+    const gear = GEAR[kit.type]?.[kit.mut]
+    if (l.hair >= 0 && !gear) this.hair[l.hair].add(t, o + S, hs, hs, hs, l.hairC, tc, fxv)
     faceUv[0] = expr
-    faceUv[1] = this.looks.length - 1 - l.face
-    this.face.add(t, o + S, s, s, s, faceUv, faceUv, fxv)
-    if (weapon >= 0) {
-      const a = o + PART.FA_R * S
-      transform(ht, 0, t, a, t, a + 3, 0, -(DIM.fore / 2 - 0.05) * s, 0)
-      for (let i = 3; i < 7; i++) ht[i] = t[a + i]
-      this.addWeapon(ht, weapon, s, wx, wz)
+    faceUv[1] = LOOKS.length - 1 - l.face
+    this.face.add(t, o + S, hs, hs, hs, faceUv, faceUv, fxv)
+    if (gear) {
+      for (let i = 0; i < 7; i++) (frames.head[i] = t[o + S + i]), (frames.torso[i] = t[o + i])
+      if (gear.hand) hold(t, o + PART.FA_L * S, sy, frames.left)
+    }
+    if (weapon >= 0 || gear?.hand) hold(t, o + PART.FA_R * S, sy, frames.right)
+    if (weapon >= 0) this.addWeapon(frames.right, weapon, hs * swordScale(kit.type), wx, wz, kit.mut)
+    if (gear) this.addGear(frames, kit, scale, armed, wx, wz)
+  }
+  // The pieces a clone type wears, at the given head, torso and hand transforms.
+  addGear(at, kit, scale, armed, wx, wz) {
+    const gear = GEAR[kit.type]?.[kit.mut]
+    if (!gear) return
+    const { head, torso, hand } = gear
+    const hs = scale * headSize(kit.w, kit.h)
+    if (head) this.gear.head.add(at.head, 0, hs, hs, hs, head.a, head.b, fxv, head.id)
+    if (torso) this.gear.torso.add(at.torso, 0, scale * kit.w, scale * kit.h, scale * kit.w, torso.a, torso.b, fxv, torso.id)
+    if (!hand) return
+    if (kit.type === 'boxer') {
+      this.gear.hand.add(at.left, 0, hs, hs, hs, hand.a, hand.b, fxv, hand.id)
+      this.gear.hand.add(at.right, 0, hs, hs, hs, hand.a, hand.b, fxv, hand.id)
+    } else if (armed) {
+      const k = Math.max(0.92 * scale, hs)
+      this.gear.hand.add(aim(at.right, wx, wz), 0, k, k, k, hand.a, hand.b, fxv, hand.id)
     }
   }
   // Draws a weapon in a hand (position + quaternion), with the effect values of the last body.
-  addWeapon(hand, weapon, s, wx, wz) {
-    setYXZ(lq, 0, wx, 0, wz)
-    mul(hq, 3, hand, 3, lq, 0)
-    hq[0] = hand[0]
-    hq[1] = hand[1]
-    hq[2] = hand[2]
-    this.weapons[weapon].add(hq, 0, s, s, s, this.weaponColors[weapon][0], this.weaponColors[weapon][1], fxv)
+  addWeapon(hand, weapon, s, wx, wz, mut = '') {
+    const [a, b] = this.weaponColors[mut][weapon]
+    this.weapons[weapon].add(aim(hand, wx, wz), 0, s, s, s, a, b, fxv)
   }
   setFx(flash, fade, glow, guard) {
     fxv[0] = flash

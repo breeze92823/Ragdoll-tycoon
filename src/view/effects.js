@@ -16,7 +16,7 @@ const rand = (a, b) => a + Math.random() * (b - a)
 const MAXP = 420
 export class Particles {
   constructor(scene) {
-    this.quads = new Quads(scene, spriteTexture(), MAXP + 160)
+    this.quads = new Quads(scene, spriteTexture(), MAXP + 260)
     this.pool = Array.from({ length: MAXP }, () => ({ life: 0 }))
     this.next = 0
     this.scale = 1
@@ -188,7 +188,8 @@ export class Trails {
     t.r = color[0]
     t.g = color[1]
     t.b = color[2]
-    t.reach = WEAPONS[f.weapon].reach * t.atk.reach + 0.12
+    t.reach = WEAPONS[f.weapon].reach * f.stats.reach * t.atk.reach + 0.12
+    t.y0 = f.stats.h
     t.angle = t.atk.from
     t.player = f.player
   }
@@ -214,13 +215,13 @@ export class Trails {
       }
       let from = t.atk.from
       let to = t.angle
-      let y = t.y + 1.22
+      let y = t.y + 1.22 * t.y0
       if (t.atk.style === 1) {
         // Overhead chop: from behind the head down to the ground in front.
         const p = (t.angle - t.atk.from) / (t.atk.to - t.atk.from)
         from = 2.5
         to = 2.5 - 2.95 * p
-        y = t.y + 1.25
+        y = t.y + 1.25 * t.y0
       }
       from += (to - from) * (1 - fade) * 0.75 // the tail catches up
       this.pos.setXYZW(n, t.x, y, t.z, t.yaw)

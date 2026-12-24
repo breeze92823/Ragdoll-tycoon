@@ -51,6 +51,7 @@ export class Animator {
         this.air(f)
         k = 18
       } else if (speed > 0.35) step = this.run(f, speed, rel, dt)
+      this.carry(f)
       if (this.landT < 0.16) T[CH.Y] -= 0.16 * Math.sin((this.landT / 0.16) * Math.PI)
       if (f.act === ACT.ATTACK) k = this.attack(f)
       else if (f.act === ACT.KICK) k = this.kick(f)
@@ -97,6 +98,74 @@ export class Animator {
       T[CH.HX] += 0.1
       T[CH.Y] -= 0.05
     }
+  }
+
+  // Resting arms of the types that hold no sword.
+  carry(f) {
+    const style = f.stats.style
+    if (!style) return
+    if (style === 'thrust') {
+      T[CH.SRX] = -0.55
+      T[CH.ER] = -0.9
+      this.point(-2.75)
+      return
+    }
+    const wide = f.type === 'sumo' ? 1 : 0
+    const sway = 0.08 * Math.sin(this.time * 5)
+    T[CH.SLX] = lerp(-1.05, -0.62, wide) + sway
+    T[CH.SRX] = lerp(-1.05, -0.62, wide) - sway
+    T[CH.EL] = T[CH.ER] = lerp(-1.75, -1.0, wide)
+    T[CH.SLZ] = lerp(0.12, 0.5, wide)
+    T[CH.SRZ] = -T[CH.SLZ]
+    if (!wide) return
+    T[CH.LLZ] += 0.16
+    T[CH.LRZ] -= 0.16
+    T[CH.Y] -= 0.05
+    T[CH.TZ] = 0.07 * Math.sin(this.phase) // waddle
+  }
+  // Turns the wrist so the weapon points at `angle` (-PI/2 = straight ahead, -PI = up).
+  point(angle) {
+    T[CH.WX] = angle - T[CH.SRX] - T[CH.ER] - T[CH.TX]
+  }
+
+  // Straight right, straight left, then both hands.
+  punch(f, wind, strike, done) {
+    const out = strike * (1 - done * 0.8)
+    const both = f.attack === 2
+    const side = f.attack === 0 ? -1 : 1 // the striking arm: right, left
+    const twist = both ? 0 : -side * lerp(-0.45 * wind, 0.6, strike) * (1 - done)
+    T[CH.TY] = twist
+    T[CH.HY] = -twist * 0.8
+    T[CH.TX] = both ? lerp(-0.2 * wind, 0.42, out) : 0.12 + 0.14 * out
+    for (const s of [-1, 1]) {
+      const hits = both || s === side
+      const x = s > 0 ? CH.SLX : CH.SRX
+      T[x] = hits ? lerp(-0.85, -1.52, out) - (both ? T[CH.TX] * 0.6 : 0) : -1.1
+      T[x + 1] = hits ? -twist : 0
+      T[x + 2] = s * 0.12
+      T[x + 3] = hits ? lerp(-2.1, -0.04, out) : -1.9
+    }
+    T[CH.LLX] = -0.5 * out - 0.1
+    T[CH.KL] = 0.5 * out
+    T[CH.LRX] = 0.45 * out
+    T[CH.Y] -= 0.07 * out
+  }
+  thrust(f, wind, strike, done) {
+    const out = strike * (1 - done)
+    const low = f.attack === 2 ? 0.2 : 0
+    T[CH.TY] = lerp(-0.6 * wind, 0.35, out)
+    T[CH.HY] = -T[CH.TY] * 0.9
+    T[CH.TX] = 0.1 + 0.24 * out
+    T[CH.SRX] = lerp(-0.35, -1.5, out)
+    T[CH.SRY] = -T[CH.TY]
+    T[CH.ER] = lerp(-1.5, -0.06, out)
+    T[CH.SLX] = lerp(-1.1, -0.5, out)
+    T[CH.EL] = -0.9
+    this.point(-Math.PI / 2 + low)
+    T[CH.LLX] = -0.7 * out - 0.1
+    T[CH.KL] = 0.6 * out
+    T[CH.LRX] = 0.5 * out
+    T[CH.Y] -= 0.1 * out
   }
 
   run(f, speed, rel, dt) {
@@ -160,7 +229,11 @@ export class Animator {
     const strike = clamp((t - w) / atk.strike, 0, 1)
     const done = clamp((t - w - atk.strike) / atk.recover, 0, 1)
     const wind = clamp(t / w, 0, 1)
-    if (atk.style === 0) {
+    const { style } = f.stats
+    if (style) {
+      if (style === 'punch') this.punch(f, wind, strike, done)
+      else this.thrust(f, wind, strike, done)
+    } else if (atk.style === 0) {
       const over = 0.22 * Math.sign(atk.to - atk.from) * smooth(done) // follow-through
       const blade = t < w ? atk.from * outBack(wind) : f.bladeAngle + over
       const twist = blade * 0.38

@@ -89,6 +89,8 @@ export function woodTexture() {
     g.lineWidth = 2
     for (let r = 2; r < 9; r += 3) g.beginPath(), g.ellipse(x, y, r * 2, r, 0, 0, 7), g.stroke()
   }
+  g.fillStyle = '#ececec' // grain-free corner for stone and cloth (PLAIN_UV in baselook.js)
+  g.fillRect(0, 0, 8, 8)
   return finish(c)
 }
 
@@ -129,39 +131,6 @@ export function cloudTexture() {
   t.generateMipmaps = true
   t.needsUpdate = true
   return t
-}
-
-export function upgradesTexture(font) {
-  const [c, g] = canvas(1024, 512)
-  g.fillStyle = '#6b3a24'
-  g.fillRect(0, 0, 1024, 512)
-  g.fillStyle = 'rgba(0,0,0,.18)'
-  for (let i = 1; i < 6; i++) g.fillRect(0, i * 86, 1024, 5)
-  g.fillStyle = '#1d2233'
-  g.beginPath()
-  g.roundRect(34, 100, 956, 380, 34)
-  g.fill()
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  const text = (s, x, y, size, col = '#fff') => {
-    g.font = `700 ${size}px ${font}, "Arial Black", sans-serif`
-    g.lineJoin = 'round'
-    g.lineWidth = size * 0.2
-    g.strokeStyle = '#0d0f18'
-    g.strokeText(s, x, y)
-    g.fillStyle = col
-    g.fillText(s, x, y)
-  }
-  text('Upgrades', 512, 52, 64)
-  text('CLONE CAPACITY', 512, 158, 46, '#cfe0ff')
-  text('Locked', 512, 246, 100)
-  text('Coming in a later update', 512, 330, 34, '#aeb8d6')
-  g.fillStyle = '#55607a'
-  g.beginPath()
-  g.roundRect(272, 368, 480, 88, 30)
-  g.fill()
-  text('LOCKED', 512, 414, 56)
-  return finish(c, false)
 }
 
 export function noteTexture() {

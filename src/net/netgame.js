@@ -2,12 +2,13 @@
 // Sim the views already draw (rotated so this player's base is base 0), a tenth of a second
 // behind, and predicts only the player's own movement and swings. With no server, or after losing
 // it, the single-player game with bots runs exactly as before.
-import { BODY, ECONOMY, GOALS, LIFE, SIM, TEAMS, WEAPONS } from '../config.js'
+import { BODY, ECONOMY, LIFE, SIM, TEAMS, WEAPONS } from '../config.js'
 import { angleDiff } from '../core/math.js'
 import { ACT } from '../sim/fighter.js'
 import { collide } from '../sim/nav.js'
 import { decodeSnapshot, NET_RATE, ROOM_SIZE, swapSlot, toServer } from '../sim/protocol.js'
-import { STAGE } from '../sim/director.js'
+import { describe, STAGE } from '../sim/director.js'
+import { checkBuy, checkEvolve, packBase, refreshBlocks, setLevel } from '../sim/base.js'
 import { hasServer, joinRoom, wantsRoomNow } from './net.js'
 
 const DELAY = 0.1 // s the others are drawn behind, so there is always a newer snapshot to blend to
@@ -34,24 +35,16 @@ class NetDirector {
     this.stage = me.stage
     this.goal = me.goal
     this.goalKills = me.goalKills
-    this.tutorialDone = me.stage === STAGE.GOALS
-    const o = this.objective
-    o.max = 0
-    o.reward = ''
-    if (me.stage === STAGE.PAD) o.text = 'Step on the glowing pad to build your Clone Machine.'
-    else if (me.stage === STAGE.BUILD) o.text = 'Building your Clone Machine...'
-    else if (me.stage === STAGE.CLONE) o.text = 'Your first clone is on the way!'
-    else {
-      const g = GOALS[Math.min(me.goal, GOALS.length - 1)]
-      o.text = `Get ${g.kills} kills`
-      o.value = Math.min(me.goalKills, g.kills)
-      o.max = g.kills
-      o.reward = g.reward.weapon && this.sim.player.weapon !== g.reward.weapon ? g.reward.weapon : 'cash'
-    }
+    this.tutorialDone = ![STAGE.PAD, STAGE.BUILD, STAGE.CLONE].includes(me.stage)
+    this.sim.teams[0].owned = me.owned
+    describe(this.objective, me.stage, me.goal, me.goalKills, this.sim.player.weapon)
   }
   serialize() {
     const t = this.sim.teams[0]
-    return { v: 1, tutorialDone: this.tutorialDone, cash: t.cash, kills: t.kills, goal: this.goal, goalKills: this.goalKills, weapon: this.sim.player.weapon }
+    return { v: 2, tutorialDone: this.tutorialDone, cash: t.cash, kills: t.kills, goal: this.goal, goalKills: this.goalKills, weapon: this.sim.player.weapon, ...packBase(this.sim, 0) }
+  }
+  open() {
+    return this.tutorialDone
   }
 }
 
@@ -79,7 +72,7 @@ export class NetGame {
     const d = this.sim.director
     // New players join before stepping on the pad and build their machine in the room. Only someone
     // already part way through the offline tutorial (the server was unreachable) finishes it first.
-    if (!wantsRoomNow() && d.stage !== STAGE.PAD && !(d.tutorialDone && d.stage === STAGE.GOALS)) return
+    if (!wantsRoomNow() && d.stage !== STAGE.PAD && !(d.tutorialDone && d.stage !== STAGE.CELEBRATE)) return
     void this.connect()
   }
 
@@ -131,6 +124,7 @@ export class NetGame {
     on('s', (data) => this.seat >= 0 && this.push(decodeSnapshot(data, this.seat)))
     on('priv', (e) => this.onPriv(e))
     on('emote', (m) => this.hooks.onEmote?.(this.local(m.seat), m.id))
+    on('base', (m) => this.hooks.onBase?.(m))
     on('item', (m) => this.hooks.onItem?.(m))
     on('reset', () => this.hooks.onWiped?.())
     // A lost connection goes straight back to the bots and rejoins from the matchmaker (which is
@@ -243,6 +237,22 @@ export class NetGame {
     return true
   }
 
+  // Collision shapes are worked out again only when something in the base changed.
+  applyBase(i, snap) {
+    const { sim } = this
+    const t = sim.teams[i]
+    const { level, cauldron } = snap.bases[i]
+    let changed = t.cauldron !== cauldron
+    t.cauldron = cauldron
+    sim.machines[i].forEach((m, s) => {
+      const n = snap.machines[i][s]
+      changed ||= m.solid !== n.solid
+      Object.assign(m, n)
+    })
+    if (t.level !== level) setLevel(sim, i, level)
+    else if (changed) refreshBlocks(sim, i)
+  }
+
   // Everything that is not a smooth motion, once per snapshot.
   apply(snap, effects) {
     const { sim } = this
@@ -250,7 +260,7 @@ export class NetGame {
     const me = sim.player
     for (let i = 0; i < ROOM_SIZE; i++) {
       Object.assign(sim.gates[i], snap.gates[i])
-      Object.assign(sim.machines[i], snap.machines[i])
+      this.applyBase(i, snap)
     }
     for (let i = 0; i < SIM.maxFighters; i++) {
       const s = snap.fighters[i]
@@ -266,6 +276,7 @@ export class NetGame {
         f.active = true
         f.uid = s.uid
         f.look = s.team >= 0 ? TEAMS[s.team].look : 5
+        if (s.type) f.setType(s.type, s.mut)
         f.y = f.py = s.y
       }
       if (s.kind === 'hero') sim.teams[s.team].hero = i
@@ -325,6 +336,7 @@ export class NetGame {
     const stunned = s.stun > this.lastStun + 0.02
     this.lastStun = s.stun
     this.copyState(me, s)
+    me.slowT = s.slowed ? 0.2 : 0
     me.weapon = s.weapon
     if (stunned) {
       me.stun = s.stun
@@ -365,7 +377,11 @@ export class NetGame {
     if (!b) return
     for (let i = 0; i < ROOM_SIZE; i++) {
       sim.gates[i].p = a.gates[i].p + (b.gates[i].p - a.gates[i].p) * k
-      sim.machines[i].progress = b.machines[i].progress >= a.machines[i].progress ? a.machines[i].progress + (b.machines[i].progress - a.machines[i].progress) * k : b.machines[i].progress
+      sim.machines[i].forEach((m, s) => {
+        const from = a.machines[i][s].progress
+        const to = b.machines[i][s].progress
+        m.progress = to >= from ? from + (to - from) * k : to
+      })
     }
   }
 
@@ -450,7 +466,7 @@ export class NetGame {
     }
     sim.eventCount = n
     this.separate()
-    collide(me, me.px, me.pz, sim.gates, sim.machines, dt)
+    collide(me, me.px, me.pz, sim.gates, sim.blocks, dt)
   }
 
   turn() {
@@ -466,9 +482,9 @@ export class NetGame {
     const { sim } = this
     const me = sim.player
     if (me.state >= LIFE.DOWNED || me.y > 1.4) return
-    const min = BODY.radius * 2
     for (const f of sim.fighters) {
       if (f === me || !f.active || f.state >= LIFE.DOWNED || f.y > 1.4) continue
+      const min = BODY.radius + f.radius
       const dx = me.x - f.x
       const dz = me.z - f.z
       const d = Math.hypot(dx, dz)
@@ -500,6 +516,21 @@ export class NetGame {
   // --- What the player does ------------------------------------------------------------------
   useGate() {
     if (this.sim.canUseGate(this.sim.player)) this.room?.send('gate')
+  }
+  // Base purchases: checked here only to answer at once; the server decides.
+  evolve() {
+    const no = checkEvolve(this.sim, 0)
+    if (!no) this.room?.send('evolve')
+    return no
+  }
+  buy(type) {
+    const no = checkBuy(this.sim, 0, type)
+    if (!no) this.room?.send('buy', type)
+    return no
+  }
+  assign(slot, type) {
+    this.room?.send('assign', { slot, type })
+    return ''
   }
   home() {
     const me = this.sim.player

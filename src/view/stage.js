@@ -1,16 +1,19 @@
 // Draws the simulation: character bodies, labels, bars, decals, and the reaction to events.
 import { Color, Matrix4, Vector3 } from 'three'
-import { COARSE_POINTER, LIFE, LIVES, MACHINE, SIM, TEAMS, WEAPONS, WORLD } from '../config.js'
+import { BASE_LEVELS, CLONE_TYPES, COARSE_POINTER, LIFE, LIVES, MUTATIONS, SIM, TEAMS, WEAPONS, WORLD } from '../config.js'
+import { cloneName, guidePoint, levelOf, nearBoard, SLOTS, statsOf, usedCapacity } from '../sim/base.js'
 import { BASES, worldX, worldZ } from '../sim/layout.js'
 import { ACT } from '../sim/fighter.js'
 import { angleDiff, clamp, damp } from '../core/math.js'
 import { Animator } from './animator.js'
 import { Avatars } from './avatars.js'
-import { CH, CharacterRenderer, forwardKinematics, PARTS, STRIDE } from './characters.js'
+import { CH, CharacterRenderer, forwardKinematics, frames, headSize, PARTS, STRIDE } from './characters.js'
+import { GEAR, STIRRER, swordOf, swordScale } from './gear.js'
 import { Notes, Particles, SPRITE, Trails } from './effects.js'
 import { Labels, SPEECH } from './labels.js'
 import { Ragdolls } from './ragdolls.js'
 import { Bubbles } from './bubbles.js'
+import { Portraits } from './portraits.js'
 import { Remotes } from './remotes.js'
 import { World } from './world.js'
 
@@ -26,8 +29,9 @@ export class Stage {
   constructor(scene, sim, camera, hud, audio, rig, preset) {
     Object.assign(this, { scene, sim, camera, hud, audio, rig })
     this.world = new World(scene, sim)
-    this.chars = new CharacterRenderer(scene, 76)
+    this.chars = new CharacterRenderer(scene)
     this.avatars = new Avatars(scene) // the player and the player's clones
+    this.portraits = new Portraits(this.avatars) // pictures for the Team menu
     this.remotes = new Remotes(scene) // other players in a server room
     this.bubbles = new Bubbles(scene)
     this.hand = new Float32Array(7)
@@ -39,7 +43,9 @@ export class Stage {
     this.anim = Array.from({ length: MAXF }, () => new Animator())
     this.parts = new Float32Array(MAXF * N)
     this.formParts = new Float32Array(N)
+    this.unitParts = new Float32Array(N)
     this.formAnim = new Animator()
+    this.mutColors = Object.fromEntries(Object.entries(MUTATIONS).map(([k, m]) => [k, srgb(m.color)]))
     this.show = Array.from({ length: MAXF }, () => ({ uid: 0, x: 0, y: 0, z: 0, yaw: 0, flash: 0, skip: 0 }))
     this.trailColors = Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, rgb(w.trail)]))
     this.teamColors = TEAMS.map((t) => rgb(t.color))
@@ -74,8 +80,18 @@ export class Stage {
     const L = this.labels
     this.baseLabels = BASES.map((b, i) => L.item({ x: worldX(b, 0, WORLD.halfD), z: worldZ(b, 0, WORLD.halfD), y: 3.5, lines: [[`base${i}`, i ? 1 : 1.35]], px: i ? 27 : 34, min: 6.5, max: i ? 75 : 100, priority: i ? 2 : 6, world: i ? 1.1 : 1.0 }))
     this.heroLabels = TEAMS.map((_, i) => (i ? L.item({ lines: [[`hero${i}`, 1]], px: 25, max: 30, priority: 3 }) : null))
-    this.padLabel = L.item({ x: this.world.padX, z: this.world.padZ, y: 1.55, lines: [['machine', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
-    this.machineLabels = BASES.map((b, i) => L.item({ x: worldX(b, WORLD.machine.u, WORLD.machine.v), z: worldZ(b, WORLD.machine.u, WORLD.machine.v), y: 4.75, lines: [['capacity', 0.8], ['cap0', 1.25], ['clone', 0.8], ['uses', 0.66]], px: i ? 20 : 25, max: i ? 17 : 32, priority: i ? 1 : 5 }))
+    const own = (u, v) => ({ x: worldX(BASES[0], u, v), z: worldZ(BASES[0], u, v) })
+    this.padLabel = L.item({ ...own(WORLD.pad.u, WORLD.pad.v), y: 1.55, lines: [['machine', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
+    this.brewPadLabel = L.item({ ...own(WORLD.cauldron.padU, WORLD.cauldron.padV), y: 1.55, lines: [['cauldron', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
+    this.brewLabel = L.item({ ...own(WORLD.cauldron.u, WORLD.cauldron.v), y: 3.6, lines: [['cauldron', 1]], px: 24, max: 26, priority: 4 })
+    // Per machine: its clone type, progress or ARMY FULL, and the room it takes. The first one also
+    // shows the capacity of the whole base.
+    this.machineLabels = BASES.map((b, i) => Array.from({ length: SLOTS }, (_, s) => {
+      const { u, v } = WORLD.machines[s]
+      const lines = [['type-', 0.8], ['blank', 0.8], ['uses1', 0.62]]
+      if (!s) lines.unshift(['capacity', 0.72], ['cap0/3', 1.15])
+      return L.item({ x: worldX(b, u, v), z: worldZ(b, u, v), y: 4.5, lines, px: i ? 19 : 24, max: i ? 17 : 32, priority: (i ? 1 : 5) - s * 0.1 })
+    }))
   }
 
   applyQuality(p) {
@@ -105,6 +121,7 @@ export class Stage {
         o.instanceMatrix.clearUpdateRanges()
         o.instanceMatrix.needsUpdate = true
         for (const k of ['iA', 'iB']) g.attributes[k]?.setXYZ(0, 1, 1, 1)
+        g.attributes.iG?.setX(0, 1)
         if (g.attributes.iFx) g.attributes.iFx.setXYZW(0, 0, 1, 0, 0)
       }
       if (g.isInstancedBufferGeometry) {
@@ -156,7 +173,8 @@ export class Stage {
         if (a.player) A.play(e.v === 2 ? 'swingHeavy' : 'swing', { rate: [1, 1.12, 0.92][e.v] })
         break
       case 'swing':
-        if (near) this.trails.start(a, this.trailColors[a.weapon])
+        if (near && !a.stats.style) this.trails.start(a, a.mut ? this.mutColors[a.mut] : this.trailColors[a.weapon])
+        else if (near) this.jab(a)
         if (!a.player) A.play(e.v === 2 ? 'swingHeavy' : 'swing', { ...at, vol: 0.6 })
         this.ragdolls.impulse(a.x + Math.sin(a.yaw) * 1.1, a.z + Math.cos(a.yaw) * 1.1, 1.8, Math.sin(a.yaw), Math.cos(a.yaw), e.v === 2 ? 5.5 : 3.2)
         break
@@ -279,13 +297,41 @@ export class Stage {
         P.sparkle(x, 3.6, z, 26, 0.5, 1, 0.55, 1.6)
         P.sparkle(x, 1.5, z, 18, 1, 0.9, 0.4, 1.7)
         P.dust(x, z, 16, 3)
+        if (e.v !== 0) break
         A.play('built')
         A.dip(0.35, 1)
         rig.shake(0.2)
-        hud.announce('CLONE MACHINE BUILT!', 'gold', '', 1.6)
+        if (!e.flag) hud.announce('CLONE MACHINE BUILT!', 'gold', '', 1.6)
+        break
+      case 'evolve':
+        this.evolved(e.v, near)
+        break
+      case 'brew':
+        this.world.brewT[e.v] = 0
+        if (near) {
+          P.poof(x, 0.8, z, 14, 1, 0.6, 0.95)
+          P.sparkle(x, 1.6, z, 24, 1, 0.45, 0.95, 1.6)
+          P.ring(x, 0.1, z, 7, 1, 0.45, 0.95, 0.7)
+        }
+        if (e.v !== 0) break
+        A.play('built')
+        A.play('brew')
+        rig.shake(0.12)
+        hud.announce('MUTATION CAULDRON BUILT!', 'gold', '', 1.8)
         break
       case 'cloneOut':
         this.reset(a)
+        if (a.mut) {
+          const c = this.mutColors[a.mut]
+          if (near) {
+            P.ring(x, 0.1, z, 5.5, ...c, 0.6)
+            P.sparkle(x, 1.3, z, 22, ...c, 1.5)
+          }
+          if (a.team === 0) {
+            A.play('mutant', { boost: 3 })
+            hud.announce(`${cloneName(a).toUpperCase()}!`, `mut-${a.mut}`, 'joined your army', 1.7, 'mut')
+          }
+        }
         if (near) {
           P.poof(x, 0.9, z, 9, 0.75, 1, 0.82)
           P.ring(x, 0.1, z, 3.2, 0.4, 1, 0.55)
@@ -333,7 +379,10 @@ export class Stage {
     if (s.uid !== a.uid) this.reset(a)
     a.wx = this.anim[a.id].pose[CH.WX]
     const dist = Math.hypot(x - sim.player.x, z - sim.player.z)
-    if (dist < 60) this.ragdolls.add(a, this.parts, a.id * N, e.dx, e.dz, e.v, dist < 22)
+    // Bodies are simulated at normal size and drawn in their own (see corpse()).
+    const own = a.stats.w !== 1 || a.stats.h !== 1
+    if (own) forwardKinematics(this.anim[a.id].pose, s.x, s.y, s.z, s.yaw, this.unitParts, 0)
+    if (dist < 60) this.ragdolls.add(a, own ? this.unitParts : this.parts, own ? 0 : a.id * N, e.dx, e.dz, e.v, dist < 22)
     s.uid = 0
     a.lastFinish = e.flag
     const mine = b?.player
@@ -352,6 +401,41 @@ export class Stage {
     if (b) hud.feedLine(sim.nameOf(b), b.team, sim.nameOf(a), a.team)
   }
 
+  // Punches and thrusts have no blade to leave a trail: a short streak instead.
+  jab(f) {
+    const d = f.stats.reach * 1.9
+    const s = Math.sin(f.yaw)
+    const c = Math.cos(f.yaw)
+    const y = f.y + 1.15 * f.stats.h
+    for (let i = this.particles.count(3); i--; ) this.particles.spawn(SPRITE.STREAK, f.x + s * d * (0.35 + i * 0.2), y, f.z + c * d * (0.35 + i * 0.2), s * 9, 0, c * 9, 0.42, 0.12, 1, 0.96, 0.85, { add: 0.7, aim: true, alpha: 0.7 })
+  }
+
+  // New walls spring up around a base (world.js) in a cloud of dust.
+  evolved(team, near) {
+    const { particles: P, audio: A, hud, rig, sim } = this
+    this.world.grow[team] = 0
+    const b = BASES[team]
+    if (!team || near) {
+      const { halfW: W, halfD: D } = WORLD
+      for (const [u0, v0, u1, v1] of [[-W, -D, W, -D], [-W, -D, -W, D], [W, -D, W, D], [-W, D, W, D]])
+        for (let i = 0; i <= 5; i++) {
+          const u = u0 + ((u1 - u0) * i) / 5
+          const v = v0 + ((v1 - v0) * i) / 5
+          P.dust(worldX(b, u, v), worldZ(b, u, v), 3, 1.8)
+        }
+    }
+    const { name } = levelOf(sim.teams[team])
+    if (team) return void hud.feedText(`${sim.teams[team].name}'s base is now a ${name}!`, team)
+    const me = sim.player
+    P.ring(me.x, 0.1, me.z, 12, 1, 0.82, 0.25, 0.8)
+    for (let i = 0; i < 4; i++) P.sparkle(me.x + Math.sin(i * 1.57) * 2.4, 2, me.z + Math.cos(i * 1.57) * 2.4, 12, 1, 0.8, 0.25, 1.7)
+    A.play('evolve')
+    A.play('fanfare')
+    A.dip(0.25, 1.8)
+    rig.shake(0.3)
+    hud.title(name.toUpperCase())
+  }
+
   // Puts a new or teleported character straight into place, so nothing slides across the map.
   reset(f) {
     const s = this.show[f.id]
@@ -363,7 +447,7 @@ export class Stage {
     s.flash = 0
     s.skip = 0
     this.anim[f.id].reset()
-    forwardKinematics(this.anim[f.id].pose, s.x, s.y, s.z, s.yaw, this.parts, f.id * N)
+    forwardKinematics(this.anim[f.id].pose, s.x, s.y, s.z, s.yaw, this.parts, f.id * N, f.stats.w, f.stats.h)
   }
 
   // --- Frame -----------------------------------------------------------------------------------
@@ -400,12 +484,14 @@ export class Stage {
         }
         s.skip = 0
       }
-      forwardKinematics(this.anim[i].pose, s.x, s.y, s.z, s.yaw, this.parts, i * N)
+      const kit = f.stats
+      forwardKinematics(this.anim[i].pose, s.x, s.y, s.z, s.yaw, this.parts, i * N, kit.w, kit.h)
       const p = this.anim[i].pose
       const guard = f.protect > 0.05 ? 0.55 + 0.45 * Math.sin(this.time * 14) : 0
       const expr = f.state === LIFE.DOWNED ? 2 : s.flash > 0.05 || f.stun > 0 ? 2 : f.act === ACT.ATTACK || f.ai.target >= 0 ? 1 : f.state === LIFE.INJURED ? 2 : 0
       const flash = s.flash > 0.35 ? s.flash * 0.85 : 0
       const glow = f.reviver >= 0 ? 0.6 : 0
+      if (kit.mut && d < 40) this.aura(kit.mut, s, dt)
       const armed = f.state !== LIFE.DOWNED && f.act !== ACT.REVIVE
       let av = null
       if (f.team === 0) av = f.player ? this.avatars.player : this.avatars.take(f.uid)
@@ -416,35 +502,41 @@ export class Stage {
       if (av) {
         // Original look and movement; other poses only while something needs them.
         const act = f.act !== ACT.NONE || f.state === LIFE.DOWNED
-        const fight = act ? 1 : this.anim[i].hurtT < 0.25 ? 0.6 : f.state === LIFE.INJURED ? 0.65 : 0
+        const geared = kit.type && kit.type !== 'clone' // arms hold gloves and weapons up, legs walk as ever
+        const fight = act || geared ? 1 : this.anim[i].hurtT < 0.25 ? 0.6 : f.state === LIFE.INJURED ? 0.65 : 0
         const moving = Math.hypot(f.vx, f.vz) > 1
-        av.pose(dt, f, s, this.parts, i * N, fight, f.act === ACT.ATTACK && moving ? 0 : 1)
-        av.group.scale.setScalar(p[CH.SCALE])
-        av.tint(flash, glow, guard)
+        av.pose(dt, f, s, this.parts, i * N, fight, (f.act === ACT.ATTACK && moving) || (geared && !act) ? 0 : 1)
+        av.setShape(p[CH.SCALE], kit.w, kit.h)
+        av.tint(flash, glow, guard, kit.mut)
         if (f.player && this.firstPerson) av.group.visible = false
+        else if (GEAR[kit.type] || swordOf(kit.type) < 0) this.dress(av, kit, p[CH.SCALE], armed, p[CH.WX], p[CH.WZ], flash, glow, guard)
         else if (av.swordOut(dt, f.act === ACT.ATTACK || f.act === ACT.KICK || f.hurtT < 0.5) && armed) {
           av.hand(this.hand)
           this.chars.setFx(flash, 1, glow, guard)
-          this.chars.addWeapon(this.hand, WEAPONS[f.weapon].mesh, p[CH.SCALE] * 0.92, p[CH.WX], p[CH.WZ])
+          this.chars.addWeapon(this.hand, WEAPONS[f.weapon].mesh, p[CH.SCALE] * 0.92 * headSize(kit.w, kit.h), p[CH.WX], p[CH.WZ], kit.mut)
         }
         continue
       }
-      this.chars.add(this.parts, i * N, f.look, f.team, armed ? WEAPONS[f.weapon].mesh : -1, p[CH.SCALE], flash, 1, glow, guard, expr, p[CH.WX], p[CH.WZ])
+      this.chars.add(this.parts, i * N, f.look, f.team, armed ? this.swordMesh(f) : -1, p[CH.SCALE], flash, 1, glow, guard, expr, p[CH.WX], p[CH.WZ], kit, armed)
     }
 
     this.drawForming(dt)
+    this.drawStirrers(dt)
     if (!paused) this.ragdolls.update(dt)
     for (const c of this.ragdolls.corpses) {
       if (!c.active) continue
+      const t = this.corpse(c)
       const av = c.team === 0 ? this.avatars.take(c) : c.team > 0 ? this.remotes.get(c.team, false, c, c.out[0], c.out[2]) : null
       if (av) {
-        av.limp(c.out, 0)
+        av.limp(t, 0, c.kit.h)
         // Shrinks away instead of turning transparent: no extra shader to compile mid-fight.
-        av.group.scale.setScalar(Math.max(0.01, c.fade ?? 1))
-        av.tint(c.t < 0.07 ? 0.8 : 0)
+        const k = Math.max(0.01, c.fade ?? 1)
+        av.setShape(k, c.kit.w, c.kit.h)
+        av.tint(c.t < 0.07 ? 0.8 : 0, 0, 0, c.kit.mut)
+        if (GEAR[c.kit.type]) this.dress(av, c.kit, k, true, c.wx, 0, 0, 0, 0)
         continue
       }
-      this.chars.add(c.out, 0, c.look, c.team, WEAPONS[c.weapon].mesh, 1, c.t < 0.07 ? 0.8 : 0, c.fade ?? 1, 0, 0, 3, c.wx, 0)
+      this.chars.add(t, 0, c.look, c.team, swordOf(c.kit.type) < 0 ? -1 : WEAPONS[c.weapon].mesh, 1, c.t < 0.07 ? 0.8 : 0, c.fade ?? 1, 0, 0, 3, c.wx, 0, c.kit, true)
     }
     this.chars.flush()
     this.avatars.end()
@@ -463,39 +555,161 @@ export class Stage {
     this.frame++
   }
 
-  // The clone taking shape inside the machine.
+  swordMesh(f) {
+    return swordOf(f.type) < 0 ? -1 : WEAPONS[f.weapon].mesh
+  }
+  // A clone type's gear on an avatar.
+  dress(av, kit, scale, armed, wx, wz, flash, glow, guard) {
+    av.gearFrames(frames)
+    this.chars.setFx(flash, 1, glow, guard)
+    if (armed && swordOf(kit.type) >= 0) this.chars.addWeapon(frames.right, 0, scale * 0.92 * headSize(kit.w, kit.h) * swordScale(kit.type), wx, wz, kit.mut)
+    this.chars.addGear(frames, kit, scale, armed, wx, wz)
+  }
+  // A mutated clone's own sparkle.
+  aura(mut, s, dt) {
+    if (Math.random() > dt * 4 * this.particles.scale) return
+    const [r, g, b] = this.mutColors[mut]
+    const x = s.x + (Math.random() - 0.5) * 0.9
+    const z = s.z + (Math.random() - 0.5) * 0.9
+    if (mut === 'shadow') this.particles.spawn(SPRITE.PUFF, x, s.y + 0.4, z, 0, 0.7, 0, 0.5, 0.8, 0.22, 0.07, 0.4, { grow: 0.4, alpha: 0.55 })
+    else this.particles.spawn(mut === 'giant' ? SPRITE.GLOW : SPRITE.SPARK, x, s.y + 0.4 + Math.random() * 1.4, z, 0, mut === 'frost' ? -0.5 : 0.8, 0, 0.24, 0.8, r, g, b, { add: 0.7, spin: 3 })
+  }
+  // A body's parts in its own size: the ragdoll's, scaled about the ground beneath it.
+  corpse(c) {
+    const k = c.kit.h
+    if (k === 1) return c.out
+    const t = this.unitParts
+    t.set(c.out)
+    for (let p = 0; p < N; p += STRIDE) {
+      t[p] = c.out[0] + (c.out[p] - c.out[0]) * k
+      t[p + 1] = c.out[p + 1] * k
+      t[p + 2] = c.out[2] + (c.out[p + 2] - c.out[2]) * k
+    }
+    return t
+  }
+
+  // The clones taking shape inside the machines.
   drawForming(dt) {
     const { sim } = this
-    for (let i = 0; i < BASES.length; i++) {
-      const m = sim.machines[i]
-      if (!m.built || m.progress <= 0.02) continue
+    for (let i = 0; i < BASES.length; i++) for (let k = 0; k < SLOTS; k++) {
+      const m = sim.machines[i][k]
+      if (!m.built || !m.type || m.progress <= 0.02) continue
       const b = BASES[i]
-      const x = worldX(b, WORLD.machine.u, WORLD.machine.v)
-      const z = worldZ(b, WORLD.machine.u, WORLD.machine.v)
+      const x = worldX(b, WORLD.machines[k].u, WORLD.machines[k].v)
+      const z = worldZ(b, WORLD.machines[k].u, WORLD.machines[k].v)
       if (Math.hypot(x - this.camera.position.x, z - this.camera.position.z) > 55) continue
+      const kit = statsOf('clone', m.type)
       const p = this.formAnim.pose
       p.fill(0)
       const t = m.progress
-      p[CH.SCALE] = 0.55 + 0.45 * Math.min(1, t * 1.3)
+      p[CH.SCALE] = (0.55 + 0.45 * Math.min(1, t * 1.3)) * 0.92
       p[CH.SLZ] = 0.2
       p[CH.SRZ] = -0.2
       p[CH.HX] = 0.25 * (1 - t)
-      forwardKinematics(p, x, 0.5 + 0.12 * Math.sin(this.time * 2.2 + i), z, b.yaw + Math.sin(this.time * 0.9) * 0.4, this.formParts, 0)
+      p[CH.WX] = -2.9
+      const y = 0.5 + 0.12 * Math.sin(this.time * 2.2 + i + k)
+      const yaw = b.yaw + Math.sin(this.time * 0.9 + k) * 0.4
+      forwardKinematics(p, x, y, z, yaw, this.formParts, 0, kit.w, kit.h)
       const spark = Math.random() < dt * 5
       if (spark) this.particles.spawn(SPRITE.GLOW, x + (Math.random() - 0.5) * 1.6, 0.6, z + (Math.random() - 0.5) * 1.6, 0, 1.4, 0, 0.28, 1.3, 0.35, 1, 0.55, { add: 1 })
-      const av = i === 0 ? this.avatars.take('forming') : null
+      const armed = m.type !== 'spearman' // too long for the tube
+      const av = i === 0 ? this.avatars.take(m) : null
       if (av) {
-        av.locomote(dt, STILL)
-        av.weight = 0
-        av.group.visible = true
-        av.group.position.set(x, 0.5 + 0.12 * Math.sin(this.time * 2.2), z)
-        av.group.quaternion.setFromAxisAngle(UP, b.yaw + Math.sin(this.time * 0.9) * 0.4)
-        av.group.scale.setScalar(p[CH.SCALE])
-        av.tint(0, 1.5 * (1 - t) + 0.12)
+        const glow = 1.5 * (1 - t) + 0.12
+        this.stand(av, dt, x, y, z, yaw, p[CH.SCALE], kit)
+        av.tint(0, glow)
+        if (GEAR[kit.type]) this.dress(av, kit, p[CH.SCALE], armed && swordOf(m.type) < 0, p[CH.WX], 0, 0, glow, 0)
         continue
       }
-      this.chars.add(this.formParts, 0, TEAMS[i].look, i, -1, p[CH.SCALE], 0, clamp(0.12 + t * 1.05, 0, 1), 1.1 * (1 - t) + 0.12, 0, 0)
+      this.chars.add(this.formParts, 0, TEAMS[i].look, i, -1, p[CH.SCALE], 0, clamp(0.12 + t * 1.05, 0, 1), 1.1 * (1 - t) + 0.12, 0, 0, p[CH.WX], 0, kit, armed)
     }
+  }
+  // An avatar that is only on show.
+  stand(av, dt, x, y, z, yaw, scale, kit) {
+    av.locomote(dt, STILL)
+    av.weight = 0
+    av.group.visible = true
+    av.group.position.set(x, y, z)
+    av.group.quaternion.setFromAxisAngle(UP, yaw)
+    av.setShape(scale, kit.w, kit.h)
+  }
+
+  // Every cauldron near the camera: a clone stirring it, bubbles and steam.
+  drawStirrers(dt) {
+    const { sim } = this
+    const { u, v, stirrer } = WORLD.cauldron
+    for (const b of BASES) {
+      const i = b.index
+      if (!sim.teams[i].cauldron) continue
+      const x = worldX(b, u, v + stirrer)
+      const z = worldZ(b, u, v + stirrer)
+      const d = Math.hypot(x - this.camera.position.x, z - this.camera.position.z)
+      if (d > 42) continue
+      const px = worldX(b, u, v)
+      const pz = worldZ(b, u, v)
+      if (Math.random() < dt * 9 * this.particles.scale) {
+        const a = Math.random() * 6.28
+        const r = Math.random() * 0.75
+        this.particles.spawn(Math.random() < 0.6 ? SPRITE.RING : SPRITE.GLOW, px + Math.cos(a) * r, 1.42, pz + Math.sin(a) * r, 0, 0.5 + Math.random() * 0.6, 0, 0.16 + Math.random() * 0.16, 0.7, 1, 0.62, 0.95, { grow: 0.25, add: 0.4 })
+      }
+      const turn = this.time * 2.6
+      const p = this.formAnim.pose
+      p.fill(0)
+      p[CH.SCALE] = 0.86
+      p[CH.TX] = 0.22 + 0.06 * Math.sin(turn)
+      p[CH.TY] = 0.22 * Math.cos(turn)
+      p[CH.HX] = 0.2
+      p[CH.SRX] = -1.12 + 0.16 * Math.sin(turn)
+      p[CH.SRY] = 0.25 * Math.cos(turn)
+      p[CH.SLX] = -1.0 + 0.16 * Math.sin(turn)
+      p[CH.SLY] = -0.35
+      p[CH.ER] = p[CH.EL] = -0.45
+      p[CH.WX] = 0.75
+      const yaw = Math.atan2(px - x, pz - z)
+      forwardKinematics(p, x, 0.4, z, yaw, this.formParts, 0)
+      const av = i === 0 ? this.avatars.take('stirrer') : null
+      if (av) {
+        av.pose(dt, HELPING, { x, y: 0.4, z, yaw }, this.formParts, 0, 1, 1)
+        av.setShape(p[CH.SCALE])
+        av.tint(0)
+        this.dress(av, HELPER, p[CH.SCALE], true, p[CH.WX], 0, 0, 0, 0)
+      } else this.chars.add(this.formParts, 0, TEAMS[i].look, i, -1, p[CH.SCALE], 0, 1, 0, 0, 0, p[CH.WX], 0, HELPER, true)
+    }
+  }
+
+  // The glow of the TEAM pads and the torches of a Fortress.
+  basePads() {
+    const { sim } = this
+    const q = this.particles.quads
+    const cam = this.camera.position
+    for (const b of BASES) {
+      const i = b.index
+      if (Math.hypot(b.cx - cam.x, b.cz - cam.z) > 60) continue
+      if (i === 0) for (let k = 0; k < SLOTS; k++) {
+        if (!sim.machines[0][k].built) continue
+        const x = worldX(b, WORLD.machines[k].u, WORLD.machines[k].v + WORLD.teamPad.dv)
+        const z = worldZ(b, WORLD.machines[k].u, WORLD.machines[k].v + WORLD.teamPad.dv)
+        q.add(x, 0.04, z, 4, 4, SPRITE.GLOW, 0.2, 1, 0.4, 0.3 + 0.08 * Math.sin(this.time * 3 + k), 0, 1, 0.8)
+      }
+      for (const [x, y, z] of this.world.torches[i]) {
+        const f = 0.85 + 0.15 * Math.sin(this.time * 17 + x * 3) + 0.08 * Math.sin(this.time * 31 + z)
+        q.add(x, y + 0.06, z, 0.5 * f, 0.72 * f, SPRITE.GLOW, 1, 0.55, 0.12, 1, 0, 0, 0.6)
+        q.add(x, y, z, 1.5 * f, 1.5 * f, SPRITE.GLOW, 1, 0.45, 0.1, 0.35, 0, 0, 1)
+      }
+    }
+  }
+  // The pad the player should step on now, or null.
+  get pad() {
+    const { stage } = this.sim.director
+    return stage === 'pad' || stage === 'cauldron' ? this.guide(stage) : null
+  }
+  // Where the guide arrows lead: [x, z] or null.
+  guide(stage = this.sim.director.stage) {
+    const p = guidePoint(stage)
+    return p && [worldX(BASES[0], ...p), worldZ(BASES[0], ...p)]
+  }
+  get readsBoard() {
+    return nearBoard(this.sim.player, 20)
   }
 
   // Ground marks: soft contact shadows, my ring, the pad's pulses, guide arrows.
@@ -508,17 +722,19 @@ export class Stage {
       const s = this.show[i]
       const down = f.state === LIFE.DOWNED
       const k = clamp(1 - s.y * 0.35, 0.3, 1)
-      q.add(s.x, 0.034, s.z, (down ? 2 : 1.35) * k, (down ? 1.7 : 1.35) * k, SPRITE.BLOB, 0, 0.05, 0.02, (this.shadows ? 0.26 : 0.5) * k, 0, 1, 0)
+      q.add(s.x, 0.034, s.z, (down ? 2 : 1.35) * k * f.stats.w, (down ? 1.7 : 1.35) * k * f.stats.w, SPRITE.BLOB, 0, 0.05, 0.02, (this.shadows ? 0.26 : 0.5) * k, 0, 1, 0)
       if (f.player) q.add(s.x, 0.045, s.z, 1.75, 1.75, SPRITE.RING, 1, 0.88, 0.2, 0.75, 0, 1, 0.4)
-      else if (f.team === 0 && !down) q.add(s.x, 0.045, s.z, 1.45, 1.45, SPRITE.RING, 0.35, 1, 0.5, 0.42, 0, 1, 0.3)
+      else if (f.mut && !down) q.add(s.x, 0.045, s.z, 1.7 * f.stats.w, 1.7 * f.stats.w, SPRITE.RING, ...this.mutColors[f.mut], 0.7, 0, 1, 0.5)
+      else if (f.team === 0 && !down) q.add(s.x, 0.045, s.z, 1.45 * f.stats.w, 1.45 * f.stats.w, SPRITE.RING, 0.35, 1, 0.5, 0.42, 0, 1, 0.3)
       if (f.reviver >= 0) {
         const a = (this.time * 1.4) % 1
         q.add(s.x, 0.05, s.z, 1 + a * 2.2, 1 + a * 2.2, SPRITE.RING, 0.35, 1, 0.5, 1 - a, 0, 1, 0.6)
       }
     }
     for (const c of this.ragdolls.corpses) if (c.active && !this.shadows) q.add(c.out[0], 0.034, c.out[2], 1.5, 1.5, SPRITE.BLOB, 0, 0.05, 0.02, 0.3 * (c.fade ?? 1), 0, 1, 0)
-    if (sim.director.stage === 'pad') {
-      const { padX: x, padZ: z } = this.world
+    this.basePads()
+    if (this.pad) {
+      const [x, z] = this.pad
       for (let i = 0; i < 3; i++) {
         const a = (this.time * 0.55 + i / 3) % 1
         const d = 2.6 + a * 3
@@ -535,16 +751,28 @@ export class Stage {
     L.zones = this.hud.zones
     L.begin(this.camera, w, h)
     this.padLabel.show = sim.director.stage === 'pad'
+    this.brewPadLabel.show = sim.director.stage === 'cauldron'
+    this.brewLabel.show = sim.teams[0].cauldron
     for (let i = 0; i < BASES.length; i++) {
-      const m = sim.machines[i]
-      const it = this.machineLabels[i]
-      it.show = m.built
-      if (!m.built) continue
-      const n = sim.cloneCount(i)
-      const full = n >= MACHINE.capacity
-      it.lines[1][0] = CAP[n]
-      it.lines[2][0] = full ? 'full' : 'clone'
-      if (!full && it.alpha > 0.3) L.bar(it.x, 4.5, it.z, 112, 13, m.progress, GREEN, it.alpha)
+      const t = sim.teams[i]
+      const used = usedCapacity(sim, i)
+      for (let k = 0; k < SLOTS; k++) {
+        const m = sim.machines[i][k]
+        const it = this.machineLabels[i][k]
+        it.show = m.built
+        if (!m.built) continue
+        const need = CLONE_TYPES[m.type]?.capacity ?? 0
+        const o = k ? 0 : 2
+        if (!k) it.lines[1][0] = CAP[t.capacity][used]
+        const working = m.progress > 0
+        it.lines[o][0] = TYPE_LABEL[m.type]
+        it.lines[o + 1][0] = working ? 'blank' : !need ? 'pick' : used + need > t.capacity ? (used >= t.capacity ? 'full' : 'room') : 'blank'
+        it.lines[o + 2][0] = USES[need]
+        if (working && it.alpha > 0.3 && it.u) {
+          const px = it.u / (L.k * L.depth(it.x, it.y, it.z) * L.ui)
+          L.bar(it.x, it.y, it.z, 4.6 * px, 0.5 * px, m.progress, GREEN, it.alpha, 0.98 * px)
+        }
+      }
     }
     for (let i = 1; i < TEAMS.length; i++) {
       const f = sim.fighters[sim.teams[i].hero]
@@ -561,13 +789,15 @@ export class Stage {
       const s = this.show[i]
       const d = Math.hypot(s.x - me.x, s.z - me.z)
       if (d > 24) continue
+      const top = s.y + 2.25 * Math.max(1, f.stats.h) + (f.stats.h > 1.1 ? 0.15 : 0)
+      if (f.mut && f.state !== LIFE.DOWNED) L.mutant(f, s.x, top + 0.42, s.z, clamp((24 - d) / 4, 0, 1))
       if (f.state === LIFE.DOWNED) {
         const ally = f.team === 0
         if (f.reviver >= 0) L.bar(s.x, 1.15, s.z, 64, 9, f.reviveP, GREEN)
         else L.bar(s.x, 1.15, s.z, 58, 8, f.downT / LIVES.downTime, ORANGE)
         if (ally) L.icon('revive', s.x, 1.15, s.z, 34 + 4 * Math.sin(this.time * 7), 28)
       } else if (f.hurtT < 4 || f.state === LIFE.INJURED || (f.kind === 'hero' && d < 14)) {
-        L.bar(s.x, s.y + 2.25, s.z, f.kind === 'hero' ? 74 : 52, f.kind === 'hero' ? 8 : 6, f.hp / f.maxHp, f.team === 0 ? GREEN : f.team < 0 ? RED : this.barColors[f.team])
+        L.bar(s.x, top, s.z, f.kind === 'hero' ? 74 : 52, f.kind === 'hero' ? 8 : 6, f.hp / f.maxHp, f.team === 0 ? GREEN : f.team < 0 ? RED : this.barColors[f.team])
       }
     }
     L.end(dt)
@@ -595,8 +825,12 @@ export class Stage {
 const FULL_ANIM = COARSE_POINTER ? 20 : 32 // m within which characters animate every frame
 let sim0 = { x: 0, z: 0 }
 const UP = new Vector3(0, 1, 0)
+const HELPING = { grounded: true, vx: 0, vz: 0, vy: 0, stats: statsOf('clone', 'clone') }
 const STILL = { grounded: true, vx: 0, vz: 0, vy: 0 }
-const CAP = Array.from({ length: MACHINE.capacity + 1 }, (_, i) => `cap${i}`)
+const CAP = Object.fromEntries(BASE_LEVELS.map(({ capacity: c }) => [c, Array.from({ length: c + 1 }, (_, i) => `cap${i}/${c}`)]))
+const TYPE_LABEL = Object.fromEntries(['', ...Object.keys(CLONE_TYPES)].map((k) => [k, `type-${k}`]))
+const USES = ['uses0', 'uses1', 'uses2', 'uses3']
+const HELPER = { ...statsOf('clone', 'clone'), type: STIRRER }
 const GREEN = [0.25, 0.92, 0.42]
 const RED = [0.95, 0.22, 0.2]
 const ORANGE = [1, 0.68, 0.16]

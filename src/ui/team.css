@@ -1,0 +1,94 @@
+/* The Team menu (team.js). Flat colours only: see the note on gradients in hud.css. */
+.team-wrap { position: absolute; inset: 0; display: none; place-items: center; background: rgba(6, 10, 20, 0.5); pointer-events: auto; z-index: 5; padding: calc(8px + var(--t)) calc(8px + var(--r)) calc(8px + var(--b)) calc(8px + var(--l)); }
+.team-wrap.on { display: grid; }
+.team { --tube: 200px; --pic: 116px; --card: 148px; width: min(1160px, 100%); max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; background: #111a2b; border: 4px solid #05070d; border-radius: 22px; overflow: hidden; }
+.hud .team b, .hud .team span, .hud .team small { -webkit-text-stroke: 0; }
+.team button { font-family: inherit; font-weight: 700; color: #fff; cursor: pointer; }
+
+.t-head { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 14px 10px 24px; background: #1d4468; }
+.t-head h2 { margin: 0; font-size: 38px; font-style: italic; letter-spacing: 0.01em; white-space: nowrap; }
+.t-msg { flex: 1; min-width: 0; text-align: center; font-size: 19px; color: #a9dcff; }
+.t-msg.bad { color: #ff9b94; }
+.t-cash { font-size: 30px; color: #6dff74; }
+.t-close { width: 56px; height: 56px; flex: none; border: 3px solid #05070d; border-radius: 14px; background: #d63a35; font-size: 26px; line-height: 1; padding: 0; }
+
+.t-body { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #56628a transparent; overscroll-behavior: contain; touch-action: pan-y; padding: 14px 20px 18px; }
+.t-tubes { display: flex; justify-content: center; gap: 22px; }
+.t-tube { flex: 0 1 230px; min-width: 0; background: none; border: 0; padding: 0; }
+.t-glass { position: relative; height: var(--tube); box-sizing: border-box; border: 3px solid var(--edge); border-bottom: 0; border-radius: 70px 70px 0 0; background: var(--fill); overflow: hidden; }
+/* Highlights of the glass. */
+.t-glass::before, .t-glass::after { content: ''; position: absolute; z-index: 1; background: rgba(255, 255, 255, 0.24); border-radius: 6px; }
+.t-glass::before { left: 32%; right: 32%; top: 9px; height: 9px; }
+.t-glass::after { left: 11px; top: 30%; bottom: 24%; width: 7px; }
+.t-glass img { position: absolute; left: 50%; bottom: 0; height: 100%; min-width: 100%; object-fit: cover; translate: -50% 0; }
+.t-glass i { position: absolute; inset: 0; display: grid; place-items: center; color: var(--edge); }
+.t-glass svg { width: 62px; }
+.t-tube > span { display: block; box-sizing: border-box; height: 46px; line-height: 36px; border: 3px solid #05070d; border-top: 5px solid var(--edge); border-radius: 0 0 14px 14px; background: #2f3446; font-size: 20px; white-space: nowrap; }
+.t-tube[data-state='locked'] { --edge: #59617c; --fill: #191d2a; } .t-tube[data-state='locked'] > span { color: #7f88a5; }
+.t-tube[data-state='empty'] { --edge: #63b8ff; --fill: #1a3557; } .t-tube[data-state='empty'] > span { color: #9ad3ff; }
+.t-tube[data-state='full'] { --edge: var(--c); --fill: #2a3048; }
+.t-tube.ready, .t-tube.picked { animation: t-pulse 0.9s infinite; }
+.t-tube.over .t-glass, .t-tube.picked .t-glass { box-shadow: inset 0 0 0 5px #6dff74; }
+.t-tube.over { scale: 1.05; }
+@keyframes t-pulse { 50% { scale: 1.03; } }
+
+.t-lower { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; margin-top: 14px; }
+.t-lower section { min-width: 0; border-radius: 16px; background: #0b111e; border: 2px solid #26304a; padding: 10px 12px 8px; }
+.t-lower .t-shop { background: #0e2419; border-color: #24513a; }
+.t-lower h3 { margin: 0 0 8px; font-size: 21px; font-style: italic; display: flex; justify-content: space-between; align-items: center; gap: 10px; white-space: nowrap; }
+.t-lower h3 small { font-size: 13px; font-style: normal; color: #a9b4d0; overflow: hidden; text-overflow: ellipsis; }
+.t-list { display: flex; gap: 10px; overflow-x: auto; overscroll-behavior: contain; padding: 3px 3px 8px; scrollbar-width: thin; scrollbar-color: #56628a transparent; touch-action: pan-x pan-y; }
+.t-mine .t-list { touch-action: pan-x; } /* up into a tube is a drag */
+
+.t-card { position: relative; flex: none; width: var(--card); box-sizing: border-box; border: 3px solid var(--c); border-radius: 14px; background: #1c2133; text-align: center; padding-bottom: 7px; }
+.t-pic { position: relative; height: var(--pic); border-radius: 10px 10px 0 0; overflow: hidden; background: var(--c); }
+.t-pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; display: block; pointer-events: none; }
+.t-pic em { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(10, 12, 22, 0.72); color: #ffd27a; font-size: 12px; font-style: normal; line-height: 18px; }
+.t-card > b { display: block; font-size: 19px; margin-top: 5px; }
+.t-card p { margin: 0; font-size: 12.5px; color: #aab5d2; font-weight: 600; }
+.t-stats { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 16px; margin-top: 3px; }
+.t-stats svg { width: 17px; } .t-stats svg + svg, .t-stats svg:nth-of-type(2) { margin-left: 9px; }
+.t-mine .t-card { cursor: grab; }
+.t-card.worn { border-color: #4fdc78; }
+.t-card.picked { box-shadow: 0 0 0 4px #fff; }
+.t-card u { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; box-sizing: border-box; display: grid; place-items: center; background: #2fb457; border: 3px solid #0d1322; border-radius: 50%; }
+.t-card u svg { width: 18px; }
+.t-card.shut .t-pic img { opacity: 0.35; } .t-card.shut { border-color: #59617c; } .t-card.shut .t-pic { background: #3b4259; }
+.t-buy { width: calc(100% - 14px); min-height: 44px; margin-top: 6px; border: 3px solid #05070d; border-radius: 11px; font-size: 19px; padding: 0; }
+.t-buy.green { background: #2fae52; } .t-buy.red { background: #c93a38; } .t-buy.grey { background: #4a5168; font-size: 14px; }
+.t-all { margin: auto; padding: 40px; font-size: 20px; color: #9fe8b6; }
+.t-hand { position: absolute; left: -44px; bottom: 4px; font-size: 46px; line-height: 1; z-index: 2; pointer-events: none; animation: t-poke 0.7s infinite; }
+.t-shop .t-card:first-child, .t-mine .t-card:first-child { margin-left: 2px; }
+.t-shop .t-card:first-child:has(.t-hand) { margin-left: 46px; }
+@keyframes t-poke { 50% { translate: 9px 0; } }
+.t-ghost { position: fixed; left: 0; top: 0; width: 96px; margin: -60px 0 0 -48px; border-radius: 14px; border: 3px solid #6dff74; pointer-events: none; z-index: 9; }
+
+@media (max-height: 820px) {
+  .team { --tube: 158px; --pic: 100px; }
+}
+/* Phones held sideways */
+@media (max-height: 520px) {
+  .team { --tube: 70px; --pic: 62px; --card: 112px; border-width: 3px; border-radius: 14px; }
+  .t-head { padding: 3px 5px 3px 14px; gap: 10px; } .t-head h2 { font-size: 21px; } .t-cash { font-size: 19px; } .t-msg { font-size: 14px; }
+  .t-close { width: 44px; height: 44px; font-size: 20px; border-radius: 11px; }
+  .t-body { padding: 7px 10px 8px; }
+  .t-tubes { gap: 12px; } .t-tube { flex-basis: 170px; } .t-glass { border-radius: 34px 34px 0 0; } .t-glass svg { width: 32px; } .t-glass img { object-position: 50% 22%; }
+  .t-tube > span { height: 26px; line-height: 19px; font-size: 13px; border-width: 2px; border-top-width: 3px; border-radius: 0 0 9px 9px; }
+  .t-lower { margin-top: 7px; gap: 8px; } .t-lower section { padding: 5px 7px 2px; border-radius: 11px; } .t-lower h3 { font-size: 14px; margin-bottom: 3px; } .t-lower h3 small { font-size: 11px; }
+  .t-list { gap: 7px; padding-bottom: 4px; } .t-card { padding-bottom: 4px; border-radius: 11px; } .t-card > b { font-size: 14px; margin-top: 2px; } .t-card p { display: none; } .t-stats { font-size: 13px; margin-top: 0; } .t-stats svg { width: 14px; }
+  .t-buy { font-size: 15px; margin-top: 3px; border-width: 2px; } .t-buy.grey { font-size: 12px; }
+  .t-card u { width: 25px; height: 25px; top: 3px; right: 3px; }
+  .t-pic em { font-size: 10px; line-height: 14px; }
+}
+/* Phones held upright */
+@media (max-width: 700px) {
+  .team { --tube: 128px; --pic: 96px; --card: 122px; border-radius: 16px; }
+  .t-head { padding: 6px 6px 6px 14px; gap: 8px; flex-wrap: wrap; } .t-head h2 { font-size: 24px; flex: 1; } .t-cash { font-size: 21px; } .t-msg { order: 9; flex-basis: 100%; font-size: 15px; min-height: 18px; }
+  .t-close { width: 46px; height: 46px; font-size: 21px; }
+  .t-body { padding: 10px 10px 12px; }
+  .t-tubes { gap: 8px; } .t-glass { border-radius: 40px 40px 0 0; } .t-tube > span { font-size: 13px; height: 36px; line-height: 27px; border-radius: 0 0 11px 11px; }
+  .t-lower { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+  .t-lower h3 { font-size: 17px; margin-bottom: 4px; } .t-lower h3 small { font-size: 12px; }
+  .t-card > b { font-size: 16px; } .t-card p { font-size: 11.5px; }
+  .t-buy { font-size: 17px; } .t-buy.grey { font-size: 13px; }
+}

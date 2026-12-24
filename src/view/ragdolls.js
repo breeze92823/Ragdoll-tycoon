@@ -3,6 +3,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { COARSE_POINTER, RAGDOLL, SIM, WORLD } from '../config.js'
 import { BASES, BOARD_SEG, FENCES, worldX, worldZ } from '../sim/layout.js'
+import { levelOf, SLOTS } from '../sim/base.js'
 import { axisAngle, mul, nlerp, transform } from '../core/quat.js'
 import { clamp, damp } from '../core/math.js'
 import { DIM, PART, PARTS, STRIDE } from './characters.js'
@@ -122,7 +123,9 @@ export class Ragdolls {
     const add = (d, x, y, z, yaw = 0) => this.world.createCollider(d.setTranslation(x, y, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setFriction(0.9).setCollisionGroups(g))
     add(RAPIER.ColliderDesc.cuboid(120, 1, 120), 0, -1, 0)
     this.gates = []
-    this.machines = []
+    this.machines = [] // [base][slot]
+    this.walls = [] // [base] = its fence colliders, as high as its level builds them
+    this.wallLevel = BASES.map(() => 0)
     for (const b of BASES) {
       const wall = (s, h, t) => {
         const ax = worldX(b, s[0], s[1])
@@ -132,14 +135,16 @@ export class Ragdolls {
         const len = Math.hypot(bx - ax, bz - az)
         return add(RAPIER.ColliderDesc.cuboid(len / 2, h / 2, t), (ax + bx) / 2, h / 2, (az + bz) / 2, -Math.atan2(bz - az, bx - ax))
       }
-      for (const s of FENCES) wall(s, WORLD.fenceHeight, 0.12)
+      this.walls.push(FENCES.map((s) => wall(s, WORLD.fenceHeight, 0.12)))
       wall(BOARD_SEG, 3.4, 0.25)
       const gate = wall([-WORLD.gateHalf, WORLD.halfD, WORLD.gateHalf, WORLD.halfD], 1.8, 0.1)
       gate.setEnabled(false)
       this.gates.push(gate)
-      const m = add(RAPIER.ColliderDesc.cylinder(2, WORLD.machine.r - 0.1), worldX(b, WORLD.machine.u, WORLD.machine.v), 2, worldZ(b, WORLD.machine.u, WORLD.machine.v))
-      m.setEnabled(false)
-      this.machines.push(m)
+      this.machines.push(WORLD.machines.slice(0, SLOTS).map(({ u, v }) => {
+        const m = add(RAPIER.ColliderDesc.cylinder(2, WORLD.machine.r - 0.1), worldX(b, u, v), 2, worldZ(b, u, v))
+        m.setEnabled(false)
+        return m
+      }))
       add(RAPIER.ColliderDesc.cuboid(0.85, 0.6, 0.6), worldX(b, WORLD.chest.u, WORLD.chest.v), 0.6, worldZ(b, WORLD.chest.u, WORLD.chest.v), b.yaw + Math.PI)
     }
     for (let i = 0; i < 24; i++) {
@@ -159,6 +164,7 @@ export class Ragdolls {
     c.look = f.look
     c.team = f.team
     c.weapon = f.weapon
+    c.kit = f.stats // its type, mutation and build; the body itself is simulated at normal size
     c.wx = f.wx || 0
     c.still = 0
     c.thud = 0
@@ -340,8 +346,14 @@ export class Ragdolls {
       const g = this.gates[i]
       const on = sim.gates[i].latched && !sim.gates[i].want
       if (on !== g.isEnabled()) g.setEnabled(on)
-      const m = this.machines[i]
-      if (sim.machines[i].solid !== m.isEnabled()) m.setEnabled(sim.machines[i].solid)
+      this.machines[i].forEach((m, s) => sim.machines[i][s].solid !== m.isEnabled() && m.setEnabled(sim.machines[i][s].solid))
+      if (this.wallLevel[i] === sim.teams[i].level) continue
+      this.wallLevel[i] = sim.teams[i].level
+      const h = levelOf(sim.teams[i]).wall / 2
+      for (const w of this.walls[i]) {
+        w.setHalfExtents({ ...w.halfExtents(), y: h })
+        w.setTranslation({ ...w.translation(), y: h })
+      }
     }
     for (let i = 0; i < this.live.length; i++) {
       const f = sim.fighters[i]

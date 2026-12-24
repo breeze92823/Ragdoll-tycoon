@@ -57,6 +57,11 @@
 .callout.on { opacity: 1; }
 .callout i { color: #ff5147; }
 
+.announce.mut-giant b { color: #8dff6a; } .announce.mut-frost b { color: #7fdcff; } .announce.mut-shadow b { color: #c08bff; } .announce.mut-golden b { color: #ffd23a; }
+.title { left: 50%; translate: -50% 0; top: 25%; width: 96vw; text-align: center; opacity: 0; transition: opacity 0.3s; white-space: nowrap; }
+.title.on { opacity: 1; }
+.title b { display: block; font-size: clamp(54px, 9vmin, 104px); letter-spacing: 0.02em; color: #ffc93a; }
+
 .prompt { left: 50%; translate: -50% 0; bottom: calc(122px + var(--b)); height: 62px; display: none; align-items: center; gap: 12px; padding: 0 22px 0 10px; border-radius: 14px; background: rgba(18, 19, 28, var(--ui-alpha, 0.86)); }
 .prompt.on { display: flex; }
 .p-key { position: relative; width: 44px; height: 44px; display: grid; place-items: center; }
@@ -96,7 +101,7 @@
 .o-bar i::after, .h-bar i::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 42%; background: rgba(255, 255, 255, 0.24); }
 
 /* Own layers, so animating them never repaints their text. */
-.cash, .o-text, .c-row, .c-bar i, .announce, .announce b, .callout, .prompt, .streak, .vignette, .o-bar i, .h-bar i, .h-bar u { will-change: transform, opacity; }
+.cash, .o-text, .c-row, .c-bar i, .announce, .announce b, .callout, .title b, .prompt, .streak, .vignette, .o-bar i, .h-bar i, .h-bar u { will-change: transform, opacity; }
 
 /* --- Animations (a/b copies restart without a reflow) ---------------------- */
 .pop-a { animation: pop-a 0.3s; } .pop-b { animation: pop-b 0.3s; }
@@ -188,3 +193,5 @@
   .touch-ui .callout { bottom: calc(304px + var(--b)); }
   .touch-btn.interact { bottom: calc(var(--safe-b) + var(--pad) + var(--cl) + 52px); }
 }
+/* Clear of a two-line objective on upright phones. */
+@media (max-width: 560px) { .title { top: 31%; } }

@@ -2,14 +2,16 @@
 import { NoToneMapping, BasicShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import * as bloxity from './bloxity.js'
 import { setCameraSensitivity, getYaw, syncYawToPlayer, update as updateCamera } from './camera.js'
-import { AI, CAMERA, COARSE_POINTER, DEFAULT_SETTINGS, DEV_MODE, FONT, TEAMS } from './config.js'
+import { AI, BASE_LEVELS, CAMERA, COARSE_POINTER, DEFAULT_SETTINGS, DEV_MODE, FONT, LIFE, TEAMS } from './config.js'
 import { Audio } from './audio/audio.js'
 import { initPlatform } from './platform.js'
 import { Quality } from './quality.js'
+import * as base from './sim/base.js'
 import { Sim } from './sim/sim.js'
 import { NetGame } from './net/netgame.js'
 import { avatarJson, walkId } from './net/identity.js'
 import { Hud } from './ui/hud.js'
+import { TeamMenu } from './ui/team.js'
 import { inputState, install as installInput, onKey } from './input.js'
 import { isFirstPerson, onModeChanged, toggleMode } from './modes.js'
 import { bindMap } from './physics.js'
@@ -43,6 +45,7 @@ const audio = new Audio()
 let paused = false
 let adBreak = false
 let platform = null
+let team = null
 let lost = false
 
 const hud = new Hud(settings, {
@@ -67,7 +70,8 @@ const hud = new Hud(settings, {
     audio.play('ui')
   },
 })
-installInput(() => (bloxity.sdk() ? bloxity.showMenu() : hud.toggleSettings()), canvas)
+// Esc closes the Team menu first.
+installInput(() => (team?.on ? team.close() : bloxity.sdk() ? bloxity.showMenu() : hud.toggleSettings()), canvas)
 onKey('KeyV', toggleMode)
 onKey('KeyN', () => stage.world.toggleNight())
 onKey('KeyR', () => goHome())
@@ -117,6 +121,10 @@ const net = new NetGame(sim, {
   onRoster: (roster) => applyRoster(roster),
   onEmote: (team, id) => stage.remotes.emote(team, id),
   onItem: (m) => platform.item(m),
+  // The server's word on a purchase; the menu already answered from what it knew.
+  onBase(m) {
+    if (m.refused) team.refuse(m.refused)
+  },
   onWelcome(m) {
     platform.item({ progress: m.videoProgress })
     Object.assign(settings, m.settings)
@@ -217,10 +225,82 @@ function drivePlayer() {
   it.reviveId = prompt.type === 'revive' && actions.held ? prompt.id : -1
   if (actions.interact) {
     if (prompt.type === 'kick') it.kick = true
+    else if (prompt.type === 'evolve') evolveBase()
+    else if (prompt.type === 'team') team.open(base.teamPadAt(sim, sim.player))
     else if (prompt.type.startsWith('gate')) net.online ? net.useGate() : sim.useGate(sim.player)
   }
   actions.attack = actions.interact = false
 }
+
+// --- The Team menu: opens on stepping onto a machine's TEAM pad, or with E there --------------
+team = new TeamMenu(hud.root, {
+  sim,
+  portraits: stage.portraits,
+  buy: (type) => (net.online ? net.buy(type) : base.buyClone(sim, 0, type)),
+  assign: (slot, type) => (net.online ? net.assign(slot, type) : base.assignClone(sim, 0, slot, type)),
+  // The battle goes on behind it; only this player's input stops.
+  onOpen(open) {
+    actions.enabled = !open && !paused
+    releaseActions()
+    if (open) document.exitPointerLock?.()
+    audio.play('ui')
+  },
+  sound: (name) => audio.play(name, { vary: 0 }),
+})
+hud.warmMenu = async (next) => {
+  team.wrap.classList.add('on')
+  team.on = true
+  team.update()
+  await next()
+  team.on = false
+  team.wrap.classList.remove('on')
+}
+let onPad = -1
+function watchPads() {
+  const p = sim.player
+  const pad = base.teamPadAt(sim, p)
+  if (team.on && (p.state >= LIFE.DOWNED || paused || adBreak)) team.close()
+  // Not in the middle of a fight; E still works there.
+  if (pad >= 0 && pad !== onPad && p.hurtT > 1.5 && !paused && !adBreak) team.open(pad)
+  onPad = pad
+  team.update()
+}
+
+// --- The Base Evolution board: E, or a click or tap on its button ------------------------
+const refusal = {
+  cash: () => `You need <span style="color:#ff8f86">$${(BASE_LEVELS[sim.teams[0].level + 1].cost - sim.teams[0].cash).toLocaleString('en-US')}</span> more.`,
+  early: () => 'Win your first fight before you evolve.',
+  max: () => 'Your base is fully evolved!',
+}
+function evolveBase() {
+  const no = net.online ? net.evolve() : base.evolve(sim, 0)
+  if (!no) return
+  hud.call(refusal[no]())
+  audio.play('denied', { vary: 0 })
+}
+// A mouse button acts when pressed; a finger when lifted, so dragging the camera across is safe.
+let tap = null
+function onBoardButton(e) {
+  if (!base.nearBoard(sim.player, 8) || (e.target !== canvas && !e.target.classList?.contains('touch-zone'))) return false
+  const locked = document.pointerLockElement === canvas
+  return stage.world.boards.hit(camera, locked ? 0 : (e.clientX / innerWidth) * 2 - 1, locked ? 0 : 1 - (e.clientY / innerHeight) * 2)
+}
+const early = { capture: true }
+document.addEventListener('pointerdown', (e) => {
+  tap = null
+  if (!actions.enabled || e.button !== 0 || !onBoardButton(e)) return
+  if (e.pointerType !== 'mouse') {
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }
+    return
+  }
+  evolveBase()
+  e.stopPropagation() // no sword swing, no pointer lock
+  e.preventDefault()
+}, early)
+document.addEventListener('pointerup', (e) => {
+  if (tap?.id === e.pointerId && performance.now() - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14) evolveBase()
+  tap = null
+}, early)
 
 // --- Debug overlay (F3, ` or ?debug) ------------------------------------------------------
 const perf = { fps: 0, frames: 0, t: 0, worst: 0, cpu: 0, calls: 0, tris: 0 }
@@ -296,8 +376,9 @@ function frame(now) {
   }
   // A shared room does not pause: the menu only stops this player's input.
   const frozen = (paused || adBreak) && !net.online
-  if (!paused && !adBreak) drivePlayer()
-  else if (net.online) {
+  watchPads()
+  if (!paused && !adBreak && !team.on) drivePlayer()
+  else if (net.online || team.on) {
     const it = sim.player.intent
     it.mx = it.mz = 0
     it.reviveId = -1
@@ -312,8 +393,9 @@ function frame(now) {
   mirrorPlayer(p, sim.alpha)
   updateCamera(camera, dt)
   rig.update(dt)
-  stage.world.update(stage.time, me.x, me.z, sim.director.stage === 'pad', step)
-  arrows.update(stage.time, sim.director.stage === 'pad', me.x, me.z, stage.world.padX, stage.world.padZ, stage.particles.quads)
+  stage.world.update(stage.time, me.x, me.z, stage.pad, step, stage.readsBoard)
+  const lead = stage.guide()
+  arrows.update(stage.time, !!lead, me.x, me.z, lead?.[0], lead?.[1], stage.particles.quads)
   stage.overlay(step, window.innerWidth, window.innerHeight)
   hud.update(dt, sim, sim.teams[0].cash - stage.notes.pending, prompt, stage.comboWindow)
   audio.update(dt, me.x, me.z, getYaw() + Math.PI, stage.intensity())
@@ -323,6 +405,7 @@ function frame(now) {
     cold = false
     stage.warm(renderer)
   }
+  stage.portraits.update(renderer)
   // Phones refresh the shadow map every other frame.
   if (COARSE_POINTER && stage.frame % 2) renderer.shadowMap.needsUpdate = true
   renderer.render(scene, camera)
@@ -333,7 +416,11 @@ function frame(now) {
 }
 // The real avatar loads before play starts (or the stand-in is used after a few seconds).
 for (let i = 0; i < 60 && !stage.avatars.ready; i++) await new Promise((r) => setTimeout(r, 60))
-stage.avatars.onInstall = stage.remotes.onInstall = () => (cold = true)
+stage.avatars.onInstall = () => {
+  cold = true
+  stage.portraits.refresh()
+}
+stage.remotes.onInstall = () => (cold = true)
 renderer.setAnimationLoop(frame)
 const boot = document.getElementById('boot')
 boot.style.opacity = '0.99' // see-through, so what is behind it really gets drawn
@@ -342,4 +429,4 @@ boot.style.opacity = ''
 boot.classList.add('done')
 setTimeout(() => boot.remove(), 600)
 bloxity.notifyFirstFrame()
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) window.__game = { AI, sim, net, stage, rig, quality, perf, input: inputState, actions, hud, audio, renderer, scene, camera, getYaw }
+if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) window.__game = { AI, base, frame, sim, net, stage, rig, quality, perf, input: inputState, actions, hud, team, audio, renderer, scene, camera, getYaw }

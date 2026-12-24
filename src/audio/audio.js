@@ -120,6 +120,20 @@ const RECIPES = {
     return make(0.32, (t) => b(t) * env(t, 0.001, 0.09) + n() * env(t, 0.001, 0.03) * 1.3 + chime(t, 700, 0.09) * 0.2)
   },
   built: () => make(1.3, (t) => seq(t, [523, 659, 784, 1047, 784, 1047, 1319], 0.085, 0.3) * 0.22),
+  evolve: () => {
+    const n = band(60, 700)
+    const b = sweep(48, 130, 0.9)
+    return make(1.2, (t) => Math.tanh(b(t) * 1.4) * Math.sin(Math.min(1, t / 0.95) * Math.PI) ** 0.5 * 0.5 + n() * Math.sin(Math.min(1, t / 1.1) * Math.PI) * 1.1)
+  },
+  brew: () => {
+    let p = 0
+    return make(0.9, (t) => {
+      p += (190 + 150 * Math.sin(t * 34) + 120 * t) / RATE
+      return Math.sin(p * TAU) * Math.abs(Math.sin(t * 17)) * (1 - t / 0.9) * 0.4
+    })
+  },
+  mutant: () => make(0.9, (t) => seq(t, [440, 554, 740, 988, 1480], 0.055, 0.26) * 0.26),
+  denied: () => make(0.26, (t) => (seq(t, [233, 175], 0.09, 0.09) + Math.sign(Math.sin(t * 175 * TAU)) * env(t, 0.004, 0.07) * 0.12) * 0.4),
   pop: () => {
     const b = sweep(300, 900, 0.07, 2)
     const n = noise(3000)
@@ -144,6 +158,7 @@ const MIX = {
   swing: [0.4, 2, 0.03], swingHeavy: [0.5, 2, 0.05], hit: [0.75, 4, 0.03], hitHeavy: [0.9, 5, 0.04], kill: [0.95, 6, 0.05], thud: [0.5, 1, 0.06], foot: [0.16, 0, 0.05],
   jump: [0.4, 1, 0.05], down: [0.45, 4, 0.12], limb: [0.7, 5, 0.1], kick: [0.9, 5, 0.05], block: [0.5, 2, 0.08], reviveTick: [0.55, 4, 0.1], reviveStop: [0.7, 4, 0.1],
   revived: [0.8, 6, 0.1], respawn: [0.6, 5, 0.2], gateCreak: [0.6, 3, 0.1], latch: [0.85, 5, 0.1], part: [0.9, 6, 0.04], built: [0.9, 7, 0.5], pop: [0.6, 4, 0.08],
+  evolve: [0.95, 8, 0.5], brew: [0.7, 6, 0.3], mutant: [0.8, 7, 0.2], denied: [0.7, 7, 0.1],
   cash: [0.5, 3, 0.025], combo: [0.5, 2, 0.03], multi: [0.7, 6, 0.1], fanfare: [0.9, 8, 0.5], spawn: [0.3, 1, 0.1], ui: [0.6, 7, 0.02], hurt: [0.8, 5, 0.1],
 }
 const MAX_VOICES = 20

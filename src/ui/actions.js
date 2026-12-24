@@ -27,7 +27,7 @@ export function installActions(canvas) {
   addEventListener('blur', releaseActions)
   document.addEventListener('visibilitychange', () => document.hidden && releaseActions())
   for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault())
-  document.addEventListener('touchmove', (e) => !e.target.closest?.('.panel') && e.preventDefault(), { passive: false })
+  document.addEventListener('touchmove', (e) => !e.target.closest?.('.panel, .team') && e.preventDefault(), { passive: false })
 
   const root = document.querySelector('.touch-root')
   const button = (cls, html, down, up) => {

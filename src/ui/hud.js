@@ -20,6 +20,7 @@ const $ = (tag, cls, parent, html = '') => {
 }
 // Long amounts are shortened, sooner on narrow screens.
 const money = (v) => (v < (innerWidth < 560 ? 1e4 : 1e5) ? `$${v.toLocaleString('en-US')}` : v < 1e6 ? `$${(Math.floor(v / 100) / 10).toFixed(1)}K` : `$${(Math.floor(v / 1e4) / 100).toFixed(2)}M`)
+const teamColor = (t) => (t < 0 ? '#ff7a72' : t === 0 ? '#7dff8d' : (TEAMS[t] ?? TEAMS[1]).color)
 const PRAISE = [[25, 'UNSTOPPABLE!'], [18, 'AMAZING!'], [12, 'GREAT!'], [6, 'NICE!']]
 const MULTI = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'MEGA KILL']
 
@@ -43,6 +44,7 @@ export class Hud {
     this.comboBar = this.combo.querySelector('i')
     this.announceEl = $('div', 'z announce', r)
     this.callout = $('div', 'z callout', r)
+    this.titleEl = $('div', 'z title', r, '<b></b>')
     this.prompt = $('div', 'z prompt', r, '<div class="p-key"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/></svg><b>E</b></div><div class="p-text"><small></small><span></span></div>')
     this.promptRing = this.prompt.querySelector('circle')
     this.status = $('div', 'z status', r, '<span></span><div><i></i></div>')
@@ -66,6 +68,7 @@ export class Hud {
     this.queue = []
     this.announceT = 0
     this.calloutT = 0
+    this.titleT = 0
     this.shownCash = 0
     this.lines = []
     this.combos = { n: 0, t: 0 }
@@ -102,9 +105,12 @@ export class Hud {
   async warm() {
     const root = this.root
     const next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 110)))
-    const keep = [this.combo, this.announceEl, this.callout, this.prompt, this.status, this.streak, this.vignette, this.oBar].map((e) => [e, e.className])
+    const keep = [this.combo, this.announceEl, this.callout, this.prompt, this.status, this.streak, this.vignette, this.oBar, this.titleEl].map((e) => [e, e.className])
     root.classList.add('started')
     this.oBar.children[2].innerHTML = SVG.katana + SVG.cash
+    this.titleEl.firstChild.textContent = 'OUTPOST FORTRESS'
+    this.titleEl.firstChild.className = 'slam-a'
+    this.titleEl.classList.add('on')
     for (const cls of ['elim', 'finish', 'multi', 'gold']) {
       this.announceEl.className = `z announce on ${cls}`
       this.announceEl.innerHTML = '<b class="slam-a" data-text="DOWN FOR GOOD! ELIMINATED! x0123456789">DOWN FOR GOOD! ELIMINATED! x0123456789</b><span>Clone <em>+$0123456789</em></span>'
@@ -124,6 +130,7 @@ export class Hud {
     for (const l of this.lines.splice(0)) l.el.remove()
     this.comboWord.textContent = ''
     root.classList.toggle('started', !!this.cache.started)
+    await this.warmMenu?.(next)
     this.cache.obar = this.cache.orew = undefined
   }
 
@@ -197,7 +204,7 @@ export class Hud {
 
   updatePrompt(sim, prompt) {
     const type = prompt.type
-    const text = { revive: ['Your Clone', 'Hold to Revive'], kick: ['Downed enemy', 'Kick'], gateOpen: ['Base Gate', 'Open Gate'], gateClose: ['Base Gate', 'Close Gate'] }[type]
+    const text = { revive: ['Your Clone', 'Hold to Revive'], kick: ['Downed enemy', 'Kick'], gateOpen: ['Base Gate', 'Open Gate'], gateClose: ['Base Gate', 'Close Gate'], evolve: ['Base Evolution', 'Evolve your base'], team: ['Clone Machine', 'Open Team'] }[type]
     this.set('prompt', type, () => {
       this.prompt.classList.toggle('on', !!text)
       const b = this.touchButton
@@ -205,7 +212,7 @@ export class Hud {
       if (!text) return
       this.prompt.querySelector('small').textContent = text[0]
       this.prompt.querySelector('.p-text span').textContent = text[1]
-      if (b) b.firstChild.textContent = { revive: 'HOLD: REVIVE', kick: 'KICK', gateOpen: 'OPEN GATE', gateClose: 'CLOSE GATE' }[type]
+      if (b) b.firstChild.textContent = { revive: 'HOLD: REVIVE', kick: 'KICK', gateOpen: 'OPEN GATE', gateClose: 'CLOSE GATE', evolve: 'EVOLVE', team: 'TEAM' }[type]
     })
     const f = type === 'revive' ? Math.round(sim.fighters[prompt.id].reviveP * 50) / 50 : 0
     this.set('pring', f, (v) => {
@@ -264,6 +271,7 @@ export class Hud {
         this.announceEl.classList.remove('on')
       }
     }
+    if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.titleEl.classList.remove('on')
     if (this.calloutT > 0 && (this.calloutT -= dt) <= 0) this.callout.classList.remove('on')
   }
   call(html, time = 1.6) {
@@ -273,6 +281,13 @@ export class Hud {
     this.calloutT = time
   }
 
+  // The big one: a new base level.
+  title(text, time = 2.6) {
+    this.titleEl.firstChild.textContent = text
+    this.titleEl.classList.add('on')
+    retrigger(this.titleEl.firstChild, 'slam')
+    this.titleT = time
+  }
   cashBump() {
     retrigger(this.cash, 'bump')
   }
@@ -283,8 +298,13 @@ export class Hud {
   }
 
   feedLine(a, teamA, b, teamB) {
-    const color = (t) => (t < 0 ? '#ff7a72' : t === 0 ? '#7dff8d' : (TEAMS[t] ?? TEAMS[1]).color)
-    const l = $('div', 'line', this.feed, `<span style="color:${color(teamA)}">${a}</span>${SVG.swords}<span style="color:${color(teamB)}">${b}</span>`)
+    this.addLine(`<span style="color:${teamColor(teamA)}">${a}</span>${SVG.swords}<span style="color:${teamColor(teamB)}">${b}</span>`)
+  }
+  feedText(text, team) {
+    this.addLine(`<span style="color:${teamColor(team)}">${text}</span>`)
+  }
+  addLine(html) {
+    const l = $('div', 'line', this.feed, html)
     this.lines.push({ el: l, t: 5 })
     while (this.lines.length > 5) this.lines.shift().el.remove()
   }
@@ -297,6 +317,7 @@ export class Hud {
     if (this.combos.t > 0) els.push(this.combo)
     els.push(this.bottom)
     if (this.announceEl.classList.contains('on')) els.push(this.announceEl)
+    if (this.titleT > 0) els.push(this.titleEl)
     if (this.prompt.classList.contains('on') && !document.body.classList.contains('touch-ui')) els.push(this.prompt)
     this.zones.length = 0
     for (const e of els) this.zones.push(e.getBoundingClientRect())

@@ -1,7 +1,7 @@
 // World-space text, health bars, speech bubbles and damage numbers in a single draw call.
 // All strings are painted into one atlas up front, so nothing is uploaded during play.
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from 'three'
-import { FONT, MACHINE, TEAMS } from '../config.js'
+import { BASE_LEVELS, CLONE_TYPES, FONT, MUTATIONS, TEAMS } from '../config.js'
 import { clamp, damp } from '../core/math.js'
 import { Quads } from './quads.js'
 
@@ -10,13 +10,15 @@ export const SPEECH = [
   'Is it nap time?', "It's just a flesh wound!", 'Somebody save my spot!', 'My knees! My lovely knees!', 'Ow. Ow. Ow. Ow.',
 ]
 const SIZE = 1024
+const HIGH = 1536
 const ROW = 52
 const tmp = new Vector3()
 
 class Atlas {
   constructor() {
     this.canvas = document.createElement('canvas')
-    this.canvas.width = this.canvas.height = SIZE
+    this.canvas.width = SIZE
+    this.canvas.height = HIGH
     this.g = this.canvas.getContext('2d')
     this.map = new Map()
     this.x = 4
@@ -32,13 +34,13 @@ class Atlas {
       this.x = 4
       this.y += ROW + 4
     }
-    if (this.y + ROW > SIZE) return console.warn('label atlas full:', key)
+    if (this.y + ROW > HIGH) return console.warn('label atlas full:', key)
     const g = this.g
     g.save()
     g.translate(this.x, this.y)
     paint(g)
     g.restore()
-    this.map.set(key, { uv: [this.x / SIZE, 1 - (this.y + ROW) / SIZE, (this.x + w) / SIZE, 1 - this.y / SIZE], aspect: w / ROW })
+    this.map.set(key, { uv: [this.x / SIZE, 1 - (this.y + ROW) / HIGH, (this.x + w) / SIZE, 1 - this.y / HIGH], aspect: w / ROW })
     this.x += w + 4
   }
   // Room player names are painted over their team's slot, which is made wide enough up front.
@@ -46,7 +48,7 @@ class Atlas {
     const s = this.map.get(key)
     if (!s) return
     const x = s.uv[0] * SIZE
-    const y = (1 - s.uv[3]) * SIZE
+    const y = (1 - s.uv[3]) * HIGH
     const w = s.aspect * ROW
     this.g.clearRect(x, y, w, ROW)
     this.map.delete(key)
@@ -129,10 +131,20 @@ export class Labels {
     a.text('machine', 'Clone Machine')
     a.text('free', 'FREE', { color: '#5dff7e' })
     a.text('capacity', 'CAPACITY', { size: 30 })
-    for (let c = 0; c <= MACHINE.capacity; c++) a.text(`cap${c}`, `${c} / ${MACHINE.capacity}`, { size: 44, width: 11 })
-    a.text('clone', 'Clone', { size: 32 })
+    for (const max of new Set(BASE_LEVELS.map((l) => l.capacity))) for (let c = 0; c <= max; c++) a.text(`cap${c}/${max}`, `${c} / ${max}`, { size: 44, width: 11 })
+    for (const [k, t] of Object.entries(CLONE_TYPES)) {
+      a.text(`type-${k}`, k === 'clone' ? 'Clone' : `${t.name} Clone`, { size: 32 })
+      a.text(`name-${k}`, t.name, { size: 34 })
+    }
+    for (const [k, m] of Object.entries(MUTATIONS)) a.text(`mut-${k}`, m.name, { size: 34, color: m.color })
+    a.text('type-', 'Empty', { size: 32, color: '#c3cbe0' })
+    a.text('pick', 'PICK A CLONE', { size: 32, color: '#7ee8ff' })
+    a.text('room', 'WAITING FOR ROOM', { size: 30, color: '#ffd27a' })
+    a.text('blank', ' ', { size: 30 })
+    a.text('cauldron', 'Mutation Cauldron')
     a.text('full', 'ARMY FULL', { size: 34, color: '#a9dcff' })
-    a.text('uses', 'Uses 1 capacity', { size: 28 })
+    for (const n of new Set(Object.values(CLONE_TYPES).map((t) => t.capacity))) a.text(`uses${n}`, `Uses ${n} capacity`, { size: 28 })
+    a.text('uses0', ' ', { size: 28 })
     a.text('blocked', 'SAFE', { size: 30, color: '#ffe27a', italic: true })
     SPEECH.forEach((s, i) => a.text(`say${i}`, s, { size: 28, bubble: true, pad: 12 }))
     a.texture.needsUpdate = true
@@ -221,6 +233,16 @@ export class Labels {
     this.quads.add(x, y, z, w + 4 * u, h + 4 * u, this.white, 0.06, 0.06, 0.09, a * 0.85, 0, 0, 0, 0, oy)
     const f = clamp(fill, 0, 1)
     this.quads.add(x, y, z, w * f, h, this.white, c[0], c[1], c[2], a, 0, 0, 0, (-w * (1 - f)) / 2, oy)
+  }
+  // "Golden Boxer", from two words of the atlas.
+  mutant(f, x, y, z, a) {
+    const d = this.depth(x, y, z)
+    if (d < 1) return
+    const h = 25 * this.ui * this.k * d
+    const m = this.atlas.map.get(`mut-${f.mut}`).aspect * h
+    const n = this.atlas.map.get(`name-${f.type}`).aspect * h
+    this.quad(`mut-${f.mut}`, x, y, z, h, -n / 2 + h * 0.12, 0, a)
+    this.quad(`name-${f.type}`, x, y, z, h, m / 2 - h * 0.12, 0, a)
   }
   icon(key, x, y, z, px, dyPx, a = 1) {
     const d = this.depth(x, y, z)

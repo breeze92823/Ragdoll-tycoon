@@ -1,11 +1,11 @@
 // Rule tests for the simulation. Run: npm test
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LIFE, LIVES, MACHINE, SIM, WORLD } from '../src/config.js'
+import { BASE_LEVELS, LIFE, LIVES, SIM, WORLD } from '../src/config.js'
 import { Sim, regionOf } from '../src/sim/sim.js'
 import { BASES, localV, worldX, worldZ } from '../src/sim/layout.js'
+import { DONE, drive } from './battle.js'
 
-const DONE = { tutorialDone: true, cash: 0, kills: 0, goal: 0, goalKills: 0, weapon: 'longsword' }
 const run = (s, secs, each) => {
   for (let i = 0; i < secs / SIM.step; i++) {
     s.step(SIM.step)
@@ -18,7 +18,7 @@ const quiet = (seed = 1) => {
   const s = new Sim({ seed, save: DONE })
   s.ai.populate = () => {}
   for (let i = 1; i < 5; i++) {
-    s.machines[i].hold = true
+    for (const m of s.machines[i]) m.hold = true
     s.fighters[s.teams[i].hero].state = LIFE.DEAD
     s.fighters[s.teams[i].hero].respawnT = 1e9
   }
@@ -44,7 +44,7 @@ test('prompts can be asked for before the first step', () => {
 test('capacity counts downed clones; production resumes only after a full death', () => {
   const s = quiet()
   run(s, 40)
-  assert.equal(s.cloneCount(0), MACHINE.capacity)
+  assert.equal(s.cloneCount(0), BASE_LEVELS[0].capacity)
   const c = mine(s)[0]
   const foe = s.spawn('brawler', -1, 0, 0, 0)
   c.hp = 0
@@ -53,10 +53,10 @@ test('capacity counts downed clones; production resumes only after a full death'
   s.ai.reviveJob = () => false
   run(s, LIVES.downTime - 0.5, () => assert.ok(s.cloneCount(0) <= 3))
   assert.equal(c.state, LIFE.DOWNED)
-  assert.equal(s.machines[0].progress, 0)
+  assert.equal(s.machines[0][0].progress, 0)
   run(s, 1)
   assert.equal(s.cloneCount(0), 2)
-  assert.ok(s.machines[0].progress > 0)
+  assert.ok(s.machines[0][0].progress > 0)
   run(s, 9)
   assert.equal(s.cloneCount(0), 3)
 })
@@ -146,7 +146,7 @@ test('closing on someone in the doorway pushes them clear before it latches', ()
   for (const v of [-0.3, 0.02, 0.3]) {
     const s = quiet()
     openGate(s, true)
-    s.machines[0].hold = true
+    s.machines[0][0].hold = true
     at(s.player, 0, 0.5, WORLD.halfD + v)
     assert.ok(s.useGate(s.player, false))
     run(s, 2.5)
@@ -215,7 +215,7 @@ test('fully dead is final: no prompt, no revive, one reward', () => {
 
 test('a sword finishes a downed enemy for bonus cash; downing and reviving never pays', () => {
   const s = quiet()
-  s.machines[0].hold = true
+  s.machines[0][0].hold = true
   s.ai.update = () => {}
   const foe = s.spawn('brawler', -1, 0, 0, 0)
   const pal = s.spawn('brawler', -1, 0, 0, 0)
@@ -253,7 +253,7 @@ test('my clones revive me; if nobody can, I respawn at my base with protection',
   run(s, 6)
   assert.equal(s.player.state, LIFE.HEALTHY)
   mine(s).forEach((c) => (c.active = false))
-  s.machines[0].hold = true
+  s.machines[0][0].hold = true
   s.down(s.player, foe)
   run(s, LIVES.downTime + 0.2)
   assert.equal(s.player.state, LIFE.DEAD)
@@ -265,19 +265,22 @@ test('my clones revive me; if nobody can, I respawn at my base with protection',
 })
 
 test('life states only move forward, except through a revive', () => {
-  const s = new Sim({ seed: 5, save: DONE })
-  const last = new Map()
   let revived = 0
-  for (let i = 0; i < 240 * 60; i++) {
-    const saved = new Set()
-    s.step(SIM.step)
-    for (let e = 0; e < s.eventCount; e++) if (s.events[e].type === 'revived') saved.add(s.events[e].a.uid), revived++
-    s.eventCount = 0
-    for (const f of s.fighters) {
-      if (!f.active) continue
-      const was = last.get(f.uid) ?? 0
-      if (f.state < was) assert.ok(was === LIFE.DOWNED && f.state === LIFE.HEALTHY && saved.has(f.uid), `illegal ${was}->${f.state}`)
-      last.set(f.uid, f.state)
+  // Revives between AIs are rare (none to five per battle), so several battles are watched.
+  for (const seed of [5, 6, 7, 8]) {
+    const s = new Sim({ seed, save: DONE })
+    const last = new Map()
+    for (let i = 0; i < 150 * 60; i++) {
+      const saved = new Set()
+      s.step(SIM.step)
+      for (let e = 0; e < s.eventCount; e++) if (s.events[e].type === 'revived') saved.add(s.events[e].a.uid), revived++
+      s.eventCount = 0
+      for (const f of s.fighters) {
+        if (!f.active) continue
+        const was = last.get(f.uid) ?? 0
+        if (f.state < was) assert.ok(was === LIFE.DOWNED && f.state === LIFE.HEALTHY && saved.has(f.uid), `illegal ${was}->${f.state}`)
+        last.set(f.uid, f.state)
+      }
     }
   }
   assert.ok(revived > 0, 'AI teams do revive each other')
@@ -300,7 +303,7 @@ test('reviving wins over the gate prompt', () => {
 
 test('kick launches a downed enemy but not through a closed gate', () => {
   const s = quiet()
-  s.machines[0].hold = true
+  s.machines[0][0].hold = true
   s.ai.update = () => {}
   openGate(s, false)
   const foe = s.spawn('brawler', -1, 0, 0, 0)
@@ -331,87 +334,9 @@ test('tutorial runs from pad to Katana with a simple scripted player', () => {
     for (let e = 0; e < s.eventCount; e++) if (s.events[e].type === 'weapon') katana = s.time
     s.eventCount = 0
   }
-  assert.deepEqual([...seen], ['pad', 'build', 'clone', 'fight', 'celebrate', 'goals'])
+  assert.deepEqual([...seen], ['pad', 'build', 'clone', 'fight', 'celebrate', 'cauldron', 'machine', 'boxer', 'evolve', 'second', 'goals'])
+  assert.deepEqual([s.teams[0].level, s.machines[0].map((m) => m.type)], [1, ['clone', 'boxer', '']])
   assert.ok(katana > 0, 'earned the Katana')
   assert.equal(s.player.weapon, 'katana')
   console.log(`   katana after ${katana.toFixed(0)} s, cash $${s.teams[0].cash}`)
-})
-
-// Walks at the nearest target and swings.
-import { nextWaypoint, reachable } from '../src/sim/nav.js'
-function drive(s) {
-  const p = s.player
-  const it = p.intent
-  let tx = worldX(BASES[0], WORLD.pad.u, WORLD.pad.v)
-  let tz = worldZ(BASES[0], WORLD.pad.u, WORLD.pad.v)
-  if (!['pad', 'build', 'clone'].includes(s.director.stage)) {
-    if (!s.gates[0].want) s.useGate(p, true) || ((tx = worldX(BASES[0], 0, 11)), (tz = worldZ(BASES[0], 0, 11)))
-    let bd = 1e9
-    let best = null
-    for (const f of s.fighters) {
-      if (!s.canHurt(p, f) || !reachable(p.x, p.z, f.x, f.z, s.gates)) continue
-      if (s.director.stage === 'fight' && !f.tutorial) continue
-      const d = Math.hypot(f.x - p.x, f.z - p.z)
-      if (d < bd) (bd = d), (best = f)
-    }
-    if (best) {
-      tx = best.x
-      tz = best.z
-      if (bd < 2.3 && s.tick % 8 === 0) it.attack = true
-      if (bd < 1.4) tx = p.x, tz = p.z
-    }
-  }
-  const w = {}
-  nextWaypoint(p.x, p.z, tx, tz, s.gates, w)
-  const d = Math.hypot(w.x - p.x, w.z - p.z)
-  it.mx = d > 0.2 ? (w.x - p.x) / d : 0
-  it.mz = d > 0.2 ? (w.z - p.z) / d : 0
-}
-
-test('10-minute battles: capacity, fences, map edge, stuck characters, closed gates', () => {
-  for (const seed of [11, 12, 13, 14, 15, 16]) {
-    const s = new Sim({ seed, save: DONE })
-    const region = new Map()
-    const closed = [0, 0, 0, 0, 0]
-    const idle = new Map()
-    let peak = 0
-    let sum = 0
-    let longest = 0
-    let frozen = 0
-    for (let i = 0; i < 60 * 600; i++) {
-      drive(s)
-      const solidBefore = s.gates.map((g) => g.solid && g.latched)
-      s.step(SIM.step)
-      let respawned = new Set()
-      for (let e = 0; e < s.eventCount; e++) if (s.events[e].type === 'respawn') respawned.add(s.events[e].a.uid)
-      s.eventCount = 0
-      const n = s.aliveCount()
-      peak = Math.max(peak, n)
-      sum += n
-      for (let t = 0; t < 5; t++) {
-        assert.ok(s.cloneCount(t) <= 3)
-        closed[t] = t && s.gates[t].solid ? closed[t] + SIM.step : 0
-        longest = Math.max(longest, closed[t])
-      }
-      for (const f of s.fighters) {
-        if (!f.alive) continue
-        assert.ok(Number.isFinite(f.x + f.z + f.y + f.yaw))
-        assert.ok(Math.hypot(f.x, f.z) <= WORLD.radius + 1e-6)
-        const r = regionOf(f.x, f.z)
-        const was = region.get(f.uid)
-        if (was !== undefined && was !== r) assert.ok(!solidBefore[was >= 0 ? was : r] || !s.gates[was >= 0 ? was : r].solid, 'crossed a closed gate')
-        region.set(f.uid, r)
-        // Wants to move, but has not left a 0.5 m spot for 6 s: stuck.
-        if (i % 60 === 0 && f.state < 2) {
-          const q = idle.get(f.uid)
-          if (!q || Math.hypot(q.x - f.x, q.z - f.z) > 0.5 || !f.ai.moving || f.player) idle.set(f.uid, { x: f.x, z: f.z, t: s.time })
-          else if (s.time - q.t > 6) frozen++, idle.set(f.uid, { x: f.x, z: f.z, t: s.time }), console.log('   frozen', f.kind, f.team, f.ai.mode, f.x.toFixed(1), f.z.toFixed(1), r, f.ai.target)
-        }
-      }
-    }
-    console.log(`   seed ${seed}: peak ${peak} chars, average ${(sum / 36000).toFixed(1)}, my kills ${s.teams[0].kills}, rivals ${s.teams.slice(1).map((t) => t.kills)}, sidesteps ${s.stats.stuck}, frozen ${frozen}, longest closed ${longest.toFixed(1)} s`)
-    assert.equal(frozen, 0)
-    assert.ok(longest < 14)
-    assert.equal(s.stats.dropped, 0)
-  }
 })

@@ -10,12 +10,13 @@ import { makeAnimator } from '../avatar/animator.js'
 import { buildDefaultCharacter } from '../avatar/character.js'
 import { applyClip, emoteClip, walkClip } from './clips.js'
 import { buildLook, HELD_RIGHT } from './look.js'
-import { DIM, fkRoot, PART, STRIDE } from './characters.js'
+import { DIM, fkRoot, headSize, PART, STRIDE } from './characters.js'
+import { AVATAR_TINT } from './gear.js'
 
 const UNIT = PLAYER_DIMS.height / RIG_HEIGHT
 const HIP = 2.4 * UNIT
 const TORSO_MID = 3.6 * UNIT
-const POOL = 8 // clones, the one being built, and fallen ones
+const POOL = 13 // clones, the ones being built, the cauldron's helper and fallen ones
 
 const a = new Quaternion()
 const b = new Quaternion()
@@ -72,9 +73,41 @@ export class Avatar {
     // The hand is the end of the arm, just under 2.4 rig units below the shoulder.
     this.grip.position.copy(hand.worldToLocal(v.set(shoulder.x, shoulder.y - 2.15 * UNIT, shoulder.z)))
     hand.add(this.grip)
+    // The same for what clone types wear.
+    const spot = (bone, y, x = 0) => {
+      const o = new Object3D()
+      if (!bone) return this.grip
+      o.quaternion.copy(bone.getWorldQuaternion(a).invert())
+      o.position.copy(bone.worldToLocal(v.set(x, y, 0)))
+      bone.add(o)
+      return o
+    }
+    const neck = root.nodes.Neck1
+    const left = root.nodes.ArmL1.getWorldPosition(new Vector3())
+    this.spots = {
+      right: this.grip,
+      left: spot(root.nodes.ArmL2 ?? root.nodes.ArmL1, left.y - 2.15 * UNIT, left.x),
+      torso: spot(root.nodes.Spine1, TORSO_MID),
+      head: spot(neck, (neck?.getWorldPosition(v).y ?? 0) + 0.86 * UNIT),
+    }
+    this.neck = neck
+    this.neckScale = neck?.scale.clone()
+    this.w = this.h = 1
     this.materials = new Set()
     root.traverse((o) => o.material && this.materials.add(o.material))
+    for (const q of this.materials) q.userData.base = q.color?.clone()
     this.flash = -1
+    this.mut = ''
+  }
+
+  // The build of a clone type; the head keeps its proportions.
+  setShape(s, w = 1, h = 1) {
+    this.group.scale.set(s * w, s * h, s * w)
+    if (w === this.w && h === this.h) return
+    this.w = w
+    this.h = h
+    const k = headSize(w, h)
+    this.neck?.scale.set((this.neckScale.x * k) / w, (this.neckScale.y * k) / h, (this.neckScale.z * k) / w)
   }
 
   // Original locomotion for this frame.
@@ -114,7 +147,7 @@ export class Avatar {
       b.set(fkRoot.q[0], fkRoot.q[1], fkRoot.q[2], fkRoot.q[3])
       rq.copy(b)
       // Hips keep their height above the ground in proportion to this body's leg length.
-      v.set(0, -HIP, 0).applyQuaternion(rq)
+      v.set(0, -HIP * f.stats.h, 0).applyQuaternion(rq)
       v.x += fkRoot.p[0]
       v.z += fkRoot.p[2]
       v.y += show.y + (fkRoot.p[1] - show.y) * (HIP / DIM.hipY)
@@ -146,22 +179,28 @@ export class Avatar {
   }
 
   // A dead body: every bone follows its ragdoll part.
-  limp(t, o) {
+  limp(t, o, h = 1) {
     this.group.visible = true
     quat(t, PART.TORSO, o, rq)
     this.root.position.y = 0
     this.root.rotation.set(0, 0, 0)
-    v.set(0, -TORSO_MID, 0).applyQuaternion(rq)
+    v.set(0, -TORSO_MID * h, 0).applyQuaternion(rq)
     this.group.position.set(t[o] + v.x, t[o + 1] + v.y, t[o + 2] + v.z)
     this.group.quaternion.copy(rq)
     this.overlay(t, o, rq, 1, 1)
   }
 
-  tint(flash, green = 0, gold = 0) {
+  tint(flash, green = 0, gold = 0, mut = '') {
     const key = flash + green * 7 + gold * 31
+    const { mul, glow } = AVATAR_TINT[mut]
+    if (mut !== this.mut) {
+      this.mut = mut
+      this.flash = -1
+      for (const q of this.materials) if (q.color) q.color.copy(q.userData.base), (q.color.r *= mul[0]), (q.color.g *= mul[1]), (q.color.b *= mul[2])
+    }
     if (key !== this.flash) {
       this.flash = key
-      for (const q of this.materials) q.emissive?.setRGB(Math.min(1, flash + gold * 0.35), Math.min(1, flash + green * 0.55 + gold * 0.28), Math.min(1, flash + green * 0.28 + gold * 0.08))
+      for (const q of this.materials) q.emissive?.setRGB(Math.min(1, glow[0] + flash + gold * 0.35), Math.min(1, glow[1] + flash + green * 0.55 + gold * 0.28), Math.min(1, glow[2] + flash + green * 0.28 + gold * 0.08))
     }
   }
 
@@ -177,7 +216,15 @@ export class Avatar {
   // World transform of the hand, written as position + quaternion.
   hand(out) {
     this.group.updateMatrixWorld(true)
-    m.copy(this.grip.matrixWorld).decompose(v, a, s)
+    this.frame(this.grip, out)
+  }
+  // Everything gear attaches to (see `frames` in characters.js).
+  gearFrames(out) {
+    this.group.updateMatrixWorld(true)
+    for (const k in this.spots) this.frame(this.spots[k], out[k])
+  }
+  frame(o, out) {
+    m.copy(o.matrixWorld).decompose(v, a, s)
     out[0] = v.x
     out[1] = v.y
     out[2] = v.z
@@ -326,11 +373,8 @@ export class Avatars {
     this.owned = []
     template.traverse((o) => o.name === 'body' && this.owned.push(o.geometry))
     if (this.heroBand) indexNodes(root).nodes.Neck1?.add(band.clone())
-    this.pool = Array.from({ length: this.size }, () => {
-      const copy = indexNodes(cloneSkeleton(template))
-      ownMaterials(copy)
-      return new Avatar(copy)
-    })
+    this.template = template
+    this.pool = Array.from({ length: this.size }, () => this.copy())
     ownMaterials(root)
     this.player = new Avatar(root)
     for (const p of [this.player, ...this.pool]) {
@@ -339,6 +383,13 @@ export class Avatars {
     }
     this.owner = new Map()
     this.onInstall?.()
+  }
+
+  // Another copy of the clones' look.
+  copy() {
+    const copy = indexNodes(cloneSkeleton(this.template))
+    ownMaterials(copy)
+    return new Avatar(copy)
   }
 
   // Each character key keeps the same copy from frame to frame, so its animation is continuous.

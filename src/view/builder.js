@@ -1,4 +1,5 @@
 // Collects boxes, prisms and quads into one merged, vertex-coloured geometry.
+import { PLAIN_UV } from './baselook.js'
 import { BufferAttribute, BufferGeometry, Color } from 'three'
 
 const c = new Color()
@@ -36,7 +37,7 @@ export class Builder {
     this.i.push(s, s + 1, s + 2, s, s + 2, s + 3)
   }
   // Box centred at x,y,z; yaw about Y, then roll about its own Z. taper narrows the top.
-  box(x, y, z, w, h, d, yaw, color, { roll = 0, taper = 1, grow = 0, noBottom = false } = {}) {
+  box(x, y, z, w, h, d, yaw, color, { roll = 0, taper = 1, grow = 0, noBottom = false, plain = false } = {}) {
     c.set(color)
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll)
     const hx = w / 2 + grow, hy = h / 2 + grow, hz = d / 2 + grow
@@ -57,15 +58,15 @@ export class Builder {
         // Wood grain runs along the longest side (texture u).
         const along = w === long ? v[0] * hx : d === long ? v[2] * hz : v[1] * hy
         const across = h === long ? (f[0] ? v[2] * hz : v[0] * hx) : f[1] ? (w === long ? v[2] * hz : v[0] * hx) : v[1] * hy
-        this.vert(x + q[0], y + q[1], z + q[2], nn[0], nn[1], nn[2], along * 0.5 + x * 0.37, across * 0.9 + z * 0.21)
+        this.vert(x + q[0], y + q[1], z + q[2], nn[0], nn[1], nn[2], plain ? PLAIN_UV[0] : along * 0.5 + x * 0.37, plain ? PLAIN_UV[1] : across * 0.9 + z * 0.21)
       }
       this.i.push(s, s + 1, s + 2, s, s + 2, s + 3)
     }
     return this
   }
-  // Four-sided pyramid cap.
-  cap(x, y, z, w, h, yaw, color, grow = 0) {
-    return this.box(x, y + h / 2, z, w, h, w, yaw, color, { taper: 0.12, grow, noBottom: false })
+  // Four-sided pyramid cap; `d`: its depth when it is not square.
+  cap(x, y, z, w, h, yaw, color, grow = 0, d = w) {
+    return this.box(x, y + h / 2, z, w, h, d, yaw, color, { taper: 0.12, grow, noBottom: true })
   }
   geometry() {
     const g = new BufferGeometry()

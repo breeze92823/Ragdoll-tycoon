@@ -1,5 +1,6 @@
 // The camera's line-of-sight test, answered from the map shapes the simulation uses.
 import { WORLD } from './config.js'
+import { levelOf } from './sim/base.js'
 import { BOARD_SEG, FENCES, hillHeight, localU, localV, nearestBase } from './sim/layout.js'
 
 const GATE = [-WORLD.gateHalf, WORLD.halfD, WORLD.gateHalf, WORLD.halfD]
@@ -38,20 +39,21 @@ export function segmentClear(ax, ay, az, bx, by, bz) {
     v = localV(b, ax, az)
     du = localU(b, bx, bz) - u
     dv = localV(b, bx, bz) - v
-    for (const s of FENCES) wall(s, 1.8, pad)
+    for (const s of FENCES) wall(s, levelOf(sim.teams[b.index]).wall + 0.45, pad)
     const g = sim.gates[b.index]
     if (!g.want || g.p < 1) wall(GATE, 2.1, pad)
     wall(BOARD_SEG, 4.3, pad)
-    if (sim.machines[b.index].solid) {
-      const ou = u - WORLD.machine.u
-      const ov = v - WORLD.machine.v
+    for (const m of sim.blocks[b.index]) {
+      if (!m.h) continue
+      const ou = u - m.u
+      const ov = v - m.v
       const A = du * du + dv * dv
       const B = ou * du + ov * dv
       const C = ou * ou + ov * ov - 1.8 ** 2
       const q = B * B - A * C
       if (A > 1e-6 && q > 0 && C > 0) {
         const t = (-B - Math.sqrt(q)) / A
-        if (t > 0 && t < best && y0 + dy * t < 4.4) best = t
+        if (t > 0 && t < best && y0 + dy * t < m.h) best = t
       }
     }
   }
