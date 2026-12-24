@@ -1,0 +1,22 @@
+{
+  "name": "ragdoll-tycoon",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:dev": "vite build --mode development",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@dimforge/rapier3d-compat": "^0.14.0",
+    "@fontsource/fredoka": "^5.3.1",
+    "three": "^0.171.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11"
+  }
+}

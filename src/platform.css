@@ -1,0 +1,33 @@
+/* Rewarded video buttons (shown only when Bloxity has an ad to play). */
+.revive-ad {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 130px);
+  transform: translateX(-50%);
+  z-index: 40;
+}
+.revive-ad,
+.stash-ad {
+  min-height: 48px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 18px;
+  border: 3px solid #14141f;
+  border-radius: 14px;
+  background: #35c04a;
+  color: #fff;
+  font: 700 17px Fredoka, sans-serif;
+  cursor: pointer;
+}
+.stash-ad {
+  width: 100%;
+  margin-top: 10px;
+}
+.revive-ad[hidden],
+.stash-ad[hidden] {
+  display: none;
+}
+@media (max-height: 500px) {
+  .revive-ad {
+    bottom: calc(env(safe-area-inset-bottom) + 76px);
+  }
+}
