@@ -8,7 +8,6 @@ import { ACT } from '../sim/fighter.js'
 import { collide } from '../sim/nav.js'
 import { decodeSnapshot, NET_RATE, ROOM_SIZE, swapSlot, toServer } from '../sim/protocol.js'
 import { STAGE } from '../sim/director.js'
-import { loadSave } from '../save.js'
 import { hasServer, joinRoom, wantsRoomNow } from './net.js'
 
 const DELAY = 0.1 // s the others are drawn behind, so there is always a newer snapshot to blend to
@@ -24,7 +23,7 @@ class NetDirector {
     this.sim = sim
     this.stage = STAGE.GOALS
     this.objective = { text: '', sub: '', value: 0, max: 0, reward: '' }
-    this.tutorialDone = true
+    this.tutorialDone = false // until the server says so: a new player must not be saved as done
     this.multi = 0
     this.goal = 0
     this.goalKills = 0
@@ -76,9 +75,11 @@ export class NetGame {
 
   // Called every frame while offline and whenever something changed (sign-in).
   poll() {
-    if (this.room || this.connecting || this.timer || !hasServer()) return
+    if (this.room || this.connecting || this.timer || !hasServer() || this.hooks.ready?.() === false) return
     const d = this.sim.director
-    if (!wantsRoomNow() && !(d.tutorialDone && d.stage === STAGE.GOALS)) return
+    // New players join before stepping on the pad and build their machine in the room. Only someone
+    // already part way through the offline tutorial (the server was unreachable) finishes it first.
+    if (!wantsRoomNow() && d.stage !== STAGE.PAD && !(d.tutorialDone && d.stage === STAGE.GOALS)) return
     void this.connect()
   }
 
@@ -119,6 +120,7 @@ export class NetGame {
     const on = (type, fn) => room.onMessage(type, (m) => serial === this.ids && fn(m))
     on('welcome', (m) => {
       this.seat = m.seat
+      this.hooks.onWelcome?.(m)
       this.roomRef = relay ? `${relay}~${room.roomId}` : room.roomId
     })
     on('roster', (list) => {
@@ -130,6 +132,7 @@ export class NetGame {
     on('priv', (e) => this.onPriv(e))
     on('emote', (m) => this.hooks.onEmote?.(this.local(m.seat), m.id))
     on('item', (m) => this.hooks.onItem?.(m))
+    on('reset', () => this.hooks.onWiped?.())
     // A lost connection goes straight back to the bots and rejoins from the matchmaker (which is
     // also how players move off a server being replaced), so the SDK's own rejoin is off.
     if (room.reconnection) room.reconnection.enabled = false
@@ -150,7 +153,7 @@ export class NetGame {
     if (this.queue.length > 40) this.queue.shift() // a hidden tab draws nothing
   }
 
-  // Back to the offline game with bots, on the progress this browser last saw.
+  // Back to the offline game with bots, on the progress held in memory.
   drop() {
     this.ids++
     this.room = null
@@ -159,7 +162,7 @@ export class NetGame {
     if (!this.online) return
     this.online = false
     const { sim } = this
-    sim.load((Math.random() * 1e9) | 0, loadSave())
+    sim.load((Math.random() * 1e9) | 0, this.director.tutorialDone ? this.director.serialize() : null)
     this.hooks.reset?.()
     this.hooks.onState?.(false)
   }

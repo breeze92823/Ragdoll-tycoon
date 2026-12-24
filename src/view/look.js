@@ -1,7 +1,7 @@
 // Turns a Bloxity look { equipped, proportions, skin } into a dressed character: the avatar
 // loader's slots, plus gloves, shoes and custom characters. Used for this player and for the
 // others in a room. A look from another player is untrusted and is cleaned first.
-import { MeshStandardMaterial, NearestFilter, SRGBColorSpace, TextureLoader } from 'three'
+import { Matrix4, MeshStandardMaterial, NearestFilter, SRGBColorSpace, TextureLoader } from 'three'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { loadBaseCharacter } from '../avatar/character.js'
@@ -11,9 +11,9 @@ import { sdk } from '../bloxity.js'
 import { MATERIAL_PBR, PLAYER_DIMS, RIG_HEIGHT } from '../config.js'
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/
-const CDN = 'https://static.bloxity.io/avatars'
-// Slots the loader does not cover. Held items are left out: the hand holds the sword.
-const EXTRA = /hand|glove|shoe|foot|feet/i
+export const HELD_RIGHT = 'held_right'
+// Slots the loader does not cover.
+const EXTRA = /hand|glove|shoe|foot|feet|held/i
 
 function bloxityUrl(url) {
   try {
@@ -79,6 +79,30 @@ async function loadCharacter(equipped) {
   }
 }
 
+// These meshes are modelled around the whole character, not around a bone: each hangs from its
+// bone by the inverse of the bone's rest transform (as the Bloxity SDK's own renderer does).
+export async function attachSlot(root, slot, urls) {
+  const texture = urls.texture ? pixel(await textureLoader.loadAsync(urls.texture)) : null
+  const material = new MeshStandardMaterial(texture ? { map: texture, ...MATERIAL_PBR.PLAYER } : { color: '#cccccc', ...MATERIAL_PBR.PLAYER })
+  const source = await objLoader.loadAsync(urls.mesh)
+  source.traverse((o) => o.isMesh && ((o.material = material), (o.castShadow = true)))
+  root.updateMatrixWorld(true)
+  const model = new Matrix4().copy(root.matrixWorld).invert()
+  const sides = slot.mirrorBone ? [[slot.bone, false], [slot.mirrorBone, true]] : [[slot.bone, false]]
+  for (const [name, mirrored] of sides) {
+    const bone = root.nodes[name]
+    if (!bone) continue
+    const local = new Matrix4().makeTranslation(...(slot.origin ?? [0, 0, 0]))
+    if (mirrored) local.premultiply(new Matrix4().makeScale(-1, 1, 1))
+    local.premultiply(new Matrix4().multiplyMatrices(model, bone.matrixWorld).invert())
+    const object = mirrored ? source.clone() : source
+    local.decompose(object.position, object.quaternion, object.scale)
+    if (slot.field === 'heldRId') object.name = HELD_RIGHT // gives way to the sword in a fight
+    bone.add(object)
+  }
+}
+
+// Gloves, shoes and held items (the portal lists the held slots only when the game allows them).
 async function attachExtras(root, equipped) {
   let slots
   try {
@@ -93,20 +117,8 @@ async function attachExtras(root, equipped) {
       if (!EXTRA.test(`${slot.type} ${slot.field}`) || !isEquipped(id)) return
       try {
         const urls = sdk().avatar.getAccessoryUrls?.(slot.field, id)
-        if (!urls?.mesh) return
-        const full = (p) => bloxityUrl(p.startsWith('http') ? p : `${CDN}/${p.replace(/^\/?(avatars\/)?/, '')}`)
-        const texture = urls.texture ? pixel(await textureLoader.loadAsync(full(urls.texture))) : null
-        const material = new MeshStandardMaterial(texture ? { map: texture, ...MATERIAL_PBR.PLAYER } : { color: '#cccccc', ...MATERIAL_PBR.PLAYER })
-        const sides = [[slot.bone, urls.mesh]]
-        if (slot.mirrorBone) sides.push([slot.mirrorBone, slot.mirroredFile ? urls.mesh.replace(/[^/]+$/, slot.mirroredFile) : urls.mesh])
-        for (const [bone, mesh] of sides) {
-          const anchor = root.nodes[bone]
-          if (!anchor) continue
-          const object = await objLoader.loadAsync(full(mesh))
-          object.traverse((o) => o.isMesh && ((o.material = material), (o.castShadow = true)))
-          if (slot.origin) object.position.set(...slot.origin)
-          anchor.add(object)
-        }
+        const mesh = urls && bloxityUrl(urls.mesh)
+        if (mesh) await attachSlot(root, slot, { mesh, texture: bloxityUrl(urls.texture) })
       } catch (err) {
         console.warn('[look] accessory failed', slot.field, err)
       }

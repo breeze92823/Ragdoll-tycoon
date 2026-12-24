@@ -17,7 +17,6 @@ const BOARDS = [
   { id: 'kills', label: 'Eliminations', order: 'desc', mode: 'best', format: 'number' },
   { id: 'cash', label: 'Richest Tycoons', order: 'desc', mode: 'best', format: 'compact' },
 ]
-const STASH_KEY = 'ragdoll-tycoon:stash'
 const DEATH_WAIT = 15 // s: never keep a hero down longer than this for the death screen
 
 export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
@@ -153,7 +152,7 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
   stash.className = 'stash-ad'
   stash.hidden = true
   hud.panel.querySelector('.panel')?.append(stash)
-  let progress = Number(localStorage.getItem(STASH_KEY)) || 0
+  let progress = 0 // the server's count once in a room
   const label = () => (stash.textContent = `▶ Cash Stash: $${VIDEO_ITEM.cash} for ${VIDEO_ITEM.videos} videos (${progress}/${VIDEO_ITEM.videos})`)
   label()
   stash.addEventListener('click', async (e) => {
@@ -163,7 +162,6 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
     if (net.online) return net.say('item', { id: VIDEO_ITEM.id, token: r.rewardToken })
     progress = (progress + 1) % VIDEO_ITEM.videos
     if (!progress) sim.teams[0].cash += VIDEO_ITEM.cash
-    localStorage.setItem(STASH_KEY, progress)
     label()
   })
 

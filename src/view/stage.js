@@ -422,7 +422,7 @@ export class Stage {
         av.group.scale.setScalar(p[CH.SCALE])
         av.tint(flash, glow, guard)
         if (f.player && this.firstPerson) av.group.visible = false
-        else if (armed) {
+        else if (av.swordOut(dt, f.act === ACT.ATTACK || f.act === ACT.KICK || f.hurtT < 0.5) && armed) {
           av.hand(this.hand)
           this.chars.setFx(flash, 1, glow, guard)
           this.chars.addWeapon(this.hand, WEAPONS[f.weapon].mesh, p[CH.SCALE] * 0.92, p[CH.WX], p[CH.WZ])

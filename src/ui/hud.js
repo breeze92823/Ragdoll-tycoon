@@ -305,6 +305,7 @@ export class Hud {
   // --- Settings ---------------------------------------------------------------------------------
   buildSettings() {
     const s = this.settings
+    this.inputs = {}
     this.panel = $('div', 'panel-wrap', this.root)
     const p = $('div', 'panel', this.panel, '<h2>Settings</h2>')
     const row = (label, control) => {
@@ -315,12 +316,12 @@ export class Hud {
       const i = document.createElement('input')
       Object.assign(i, { type: 'range', min, max, step: 0.05, value: s[key] })
       i.addEventListener('input', () => this.callbacks.onSetting(key, Number(i.value)))
-      return i
+      return (this.inputs[key] = i)
     }
     row('Music', slider('music', 0, 1))
     row('Effects', slider('sfx', 0, 1))
     row('Camera speed', slider('sensitivity', 0.3, 2.5))
-    const seg = $('div', 'seg')
+    const seg = (this.inputs.quality = $('div', 'seg'))
     for (const q of ['auto', 'low', 'medium', 'high']) {
       const b = $('button', s.quality === q ? 'on' : '', seg, q[0].toUpperCase() + q.slice(1))
       b.addEventListener('click', (e) => {
@@ -330,7 +331,7 @@ export class Hud {
       })
     }
     row('Graphics', seg)
-    const shake = document.createElement('input')
+    const shake = (this.inputs.reducedShake = document.createElement('input'))
     Object.assign(shake, { type: 'checkbox', checked: s.reducedShake })
     shake.addEventListener('change', () => this.callbacks.onSetting('reducedShake', shake.checked))
     row('Reduced shake', shake)
@@ -344,10 +345,21 @@ export class Hud {
         armed = setTimeout(() => ((armed = 0), (reset.textContent = 'Restart game')), 3000)
         return
       }
-      this.callbacks.onReset()
+      if (this.callbacks.onReset()) return
+      clearTimeout(armed)
+      armed = 0
+      reset.textContent = 'Server offline'
+      setTimeout(() => (reset.textContent = 'Restart game'), 3000)
     })
     $('button', 'play', buttons, 'Resume').addEventListener('click', () => this.toggleSettings(false))
     this.panel.addEventListener('click', (e) => e.target === this.panel && this.toggleSettings(false))
+  }
+  // The controls show settings that arrived from the server.
+  syncSettings() {
+    const s = this.settings
+    for (const key of ['music', 'sfx', 'sensitivity']) this.inputs[key].value = s[key]
+    for (const b of this.inputs.quality.children) b.classList.toggle('on', b.textContent.toLowerCase() === s.quality)
+    this.inputs.reducedShake.checked = s.reducedShake
   }
   toggleSettings(on = !this.panel.classList.contains('on')) {
     this.panel.classList.toggle('on', on)

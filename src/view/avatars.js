@@ -9,7 +9,7 @@ import { PHYSICS, PLAYER_DIMS, RIG_HEIGHT, TEAMS } from '../config.js'
 import { makeAnimator } from '../avatar/animator.js'
 import { buildDefaultCharacter } from '../avatar/character.js'
 import { applyClip, emoteClip, walkClip } from './clips.js'
-import { buildLook } from './look.js'
+import { buildLook, HELD_RIGHT } from './look.js'
 import { DIM, fkRoot, PART, STRIDE } from './characters.js'
 
 const UNIT = PLAYER_DIMS.height / RIG_HEIGHT
@@ -60,6 +60,8 @@ export class Avatar {
     this.walk = null // the worn walk style's clip
     this.stride = 0
     this.walking = 0
+    this.held = root.getObjectByName(HELD_RIGHT) // the player's right-hand item, if any
+    this.calm = 9 // s since it last swung or was hit
     this.still = ['Rig1', 'Spine2'].map((n) => byBone.get(root.nodes?.[n])).filter(Boolean)
     // A grip in the right hand: in the bind pose its axes match the character's.
     this.grip = new Object3D()
@@ -161,6 +163,15 @@ export class Avatar {
       this.flash = key
       for (const q of this.materials) q.emissive?.setRGB(Math.min(1, flash + gold * 0.35), Math.min(1, flash + green * 0.55 + gold * 0.28), Math.min(1, flash + green * 0.28 + gold * 0.08))
     }
+  }
+
+  // The right hand carries the player's own item until there is fighting, then the sword.
+  // Returns whether the sword should be drawn.
+  swordOut(dt, fighting) {
+    if (!this.held) return true
+    this.calm = fighting ? 0 : this.calm + dt
+    this.held.visible = this.calm > 3
+    return !this.held.visible
   }
 
   // World transform of the hand, written as position + quaternion.

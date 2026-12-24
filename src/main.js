@@ -2,11 +2,10 @@
 import { NoToneMapping, BasicShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import * as bloxity from './bloxity.js'
 import { setCameraSensitivity, getYaw, syncYawToPlayer, update as updateCamera } from './camera.js'
-import { AI, CAMERA, COARSE_POINTER, DEV_MODE, FONT, TEAMS } from './config.js'
+import { AI, CAMERA, COARSE_POINTER, DEFAULT_SETTINGS, DEV_MODE, FONT, TEAMS } from './config.js'
 import { Audio } from './audio/audio.js'
 import { initPlatform } from './platform.js'
 import { Quality } from './quality.js'
-import { clearSave, loadSave, loadSettings, storeSave, storeSettings } from './save.js'
 import { Sim } from './sim/sim.js'
 import { NetGame } from './net/netgame.js'
 import { avatarJson, walkId } from './net/identity.js'
@@ -24,7 +23,9 @@ import { Shake } from './view/shake.js'
 import { Stage } from './view/stage.js'
 
 bloxity.init()
-const settings = loadSettings()
+// Nothing is saved in the browser: the server keeps a signed-in player's progress and settings.
+const settings = { ...DEFAULT_SETTINGS }
+const changed = {} // settings touched on this page: these win over the server's copy
 
 const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: false })
 renderer.outputColorSpace = SRGBColorSpace
@@ -43,19 +44,19 @@ let paused = false
 let adBreak = false
 let platform = null
 let lost = false
-let saving = true
-const save = () => saving && sim.director.tutorialDone && storeSave(sim.director.serialize())
 
 const hud = new Hud(settings, {
   onSetting(key, value) {
-    settings[key] = value
-    storeSettings(settings)
+    settings[key] = changed[key] = value
+    net.say('settings', changed)
     applySetting(key)
   },
+  // Restart: the server wipes its copy first. False = it cannot be reached to do that.
   onReset() {
-    saving = false
-    clearSave()
-    location.reload()
+    if (net.online) net.say('reset')
+    else if (bloxity.authState.user && sim.director.tutorialDone) return false
+    else location.reload()
+    return true
   },
   onOpen(open) {
     paused = open
@@ -80,7 +81,7 @@ await Promise.all([
   Promise.race([Promise.all([document.fonts.load(`700 40px ${FONT}`), document.fonts.load(`600 20px ${FONT}`)]), new Promise((r) => setTimeout(r, 3000))]).catch(() => {}),
 ])
 
-const sim = new Sim({ seed: (Math.random() * 1e9) | 0, save: loadSave() })
+const sim = new Sim({ seed: (Math.random() * 1e9) | 0 })
 let stage = null
 let cold = true // materials still to be drawn once
 let shadows = -1
@@ -101,20 +102,28 @@ const arrows = new Arrows(scene)
 const goHome = () => (net.online ? net.home() : sim.sendHome(sim.player))
 // A server room when there is one; the game with bots otherwise.
 const net = new NetGame(sim, {
+  // Sign-in has to settle first, so the server knows whose save to load.
+  ready: () => bloxity.authState.ready,
   joinOptions() {
     const user = bloxity.authState.user
-    const options = { token: bloxity.getToken(), name: bloxity.sdk() ? bloxity.displayName() : '', avatar: avatarJson(), walk: walkId(), save: loadSave() }
+    const options = { token: bloxity.getToken(), name: bloxity.sdk() ? bloxity.displayName() : '', avatar: avatarJson(), walk: walkId(), settings: changed, save: sim.director.tutorialDone ? sim.director.serialize() : null }
     if (import.meta.env.DEV || DEV_MODE) options.devId = devId()
     return { options, userId: user ? String(user._id || user.id) : undefined }
   },
   onState(online, room) {
     bloxity.updateRoom(online ? room : '')
     if (!online) applyRoster([])
-    save()
   },
   onRoster: (roster) => applyRoster(roster),
   onEmote: (team, id) => stage.remotes.emote(team, id),
   onItem: (m) => platform.item(m),
+  onWelcome(m) {
+    platform.item({ progress: m.videoProgress })
+    Object.assign(settings, m.settings)
+    for (const key of Object.keys(m.settings ?? {})) applySetting(key)
+    hud.syncSettings()
+  },
+  onWiped: () => location.reload(),
   reset() {
     for (const s of stage.show) s.uid = -1
   },
@@ -124,11 +133,9 @@ function applyRoster(roster) {
   stage.remotes.setRoster(roster)
   for (let team = 1; team < TEAMS.length; team++) stage.labels.rename(team, roster[team]?.name ?? TEAMS[team].name)
 }
-// Local testing without a sign-in: a per-browser id so a local server keeps progress.
+// Local testing without a sign-in: ?devId=name makes a local server keep that player's progress.
 function devId() {
-  let id = sessionStorage.getItem('ragdoll-tycoon:dev')
-  if (!id) sessionStorage.setItem('ragdoll-tycoon:dev', (id = `dev-${Math.random().toString(36).slice(2, 8)}`))
-  return id
+  return new URLSearchParams(location.search).get('devId') ?? ''
 }
 quality.push()
 
@@ -181,14 +188,10 @@ canvas.addEventListener('webglcontextrestored', () => {
   lost = false // three re-uploads every resource by itself
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) save()
   net.setAway(document.hidden)
   last = performance.now()
 })
-addEventListener('pagehide', () => {
-  save()
-  bloxity.teardown()
-})
+addEventListener('pagehide', () => bloxity.teardown())
 
 // --- Player control ---------------------------------------------------------------
 // The original input state drives the original movement rules (in the simulation).
@@ -243,7 +246,6 @@ function debugOverlay(ms, cpu) {
 
 // --- Loop -------------------------------------------------------------------------------------
 let last = performance.now()
-let saveT = 0
 bindMap(sim)
 mirrorPlayer(sim.player, 1)
 syncYawToPlayer()
@@ -253,7 +255,14 @@ let identity = ''
 bloxity.subscribeAuth(({ ready, user }) => {
   const id = user ? String(user._id || user.id) : ''
   // Signing in or out mid-session: join again so the server loads the right save.
-  if (ready && id !== identity) net.leave()
+  if (ready && id !== identity) {
+    net.leave()
+    // One account's progress never carries to the next.
+    if (identity) {
+      sim.load((Math.random() * 1e9) | 0)
+      for (const s of stage.show) s.uid = -1
+    }
+  }
   if (ready) identity = id
 })
 bloxity.onAvatarChanged(() => net.say('avatar', { avatar: avatarJson(), walk: walkId() }))
@@ -321,10 +330,6 @@ function frame(now) {
   perf.tris = renderer.info.render.triangles
   quality.frame(ms, perf.cpu)
   debugOverlay(ms, performance.now() - t0)
-  if ((saveT += dt) > 5) {
-    saveT = 0
-    save()
-  }
 }
 // The real avatar loads before play starts (or the stand-in is used after a few seconds).
 for (let i = 0; i < 60 && !stage.avatars.ready; i++) await new Promise((r) => setTimeout(r, 60))
