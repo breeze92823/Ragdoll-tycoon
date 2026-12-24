@@ -1,7 +1,7 @@
 // The DOM HUD. Every element owns a fixed screen zone (see hud.css), so nothing can overlap.
 import './hud.css'
 import * as bloxity from '../bloxity.js'
-import { LIFE, LIVES, TEAMS, WEAPONS } from '../config.js'
+import { LIFE, LIVES, NEWCOMER, SHIELD, TEAMS, WEAPONS } from '../config.js'
 
 const SVG = {
   skull: '<svg viewBox="0 0 32 32"><path d="M16 3C8 3 4 8 4 14c0 4 2 6 4 8v4c0 2 1 3 3 3h10c2 0 3-1 3-3v-4c2-2 4-4 4-8 0-6-4-11-12-11z" fill="#fff" stroke="#15151f" stroke-width="2"/><circle cx="11" cy="15" r="3.4" fill="#15151f"/><circle cx="21" cy="15" r="3.4" fill="#15151f"/><path d="M16 19l-2 3h4zM13 25v3M16 25v3M19 25v3" stroke="#15151f" stroke-width="1.6"/></svg>',
@@ -31,9 +31,10 @@ export class Hud {
     this.callbacks = { onSetting, onReset, onOpen }
     this.cash = $('div', 'z cash', r, '<b>$0</b>')
     this.cashText = this.cash.firstChild
-    this.objective = $('div', 'z objective', r, `<div class="o-text"></div><div class="o-bar"><i></i><span></span><em></em></div>`)
+    this.objective = $('div', 'z objective', r, `<div class="o-text"></div><div class="o-bar"><i></i><span></span><em></em></div><div class="o-shield"></div>`)
     this.oText = this.objective.children[0]
     this.oBar = this.objective.children[1]
+    this.oShield = this.objective.children[2]
     this.stats = $('div', 'z stats', r, `<div class="kills">${SVG.skull}<b>0</b></div><div class="clones">Clones: <b>0</b></div>`)
     this.killsText = this.stats.querySelector('.kills b')
     this.clonesText = this.stats.querySelector('.clones b')
@@ -105,16 +106,17 @@ export class Hud {
   async warm() {
     const root = this.root
     const next = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 110)))
-    const keep = [this.combo, this.announceEl, this.callout, this.prompt, this.status, this.streak, this.vignette, this.oBar, this.titleEl].map((e) => [e, e.className])
+    const keep = [this.combo, this.announceEl, this.callout, this.prompt, this.status, this.streak, this.vignette, this.oBar, this.oShield, this.titleEl].map((e) => [e, e.className])
     root.classList.add('started')
     this.oBar.children[2].innerHTML = SVG.katana + SVG.cash
     this.titleEl.firstChild.textContent = 'OUTPOST FORTRESS'
     this.titleEl.firstChild.className = 'slam-a'
+    this.oShield.textContent = 'Protected until your first clone! 0123456789'
     this.titleEl.classList.add('on')
     for (const cls of ['elim', 'finish', 'multi', 'gold']) {
       this.announceEl.className = `z announce on ${cls}`
       this.announceEl.innerHTML = '<b class="slam-a" data-text="DOWN FOR GOOD! ELIMINATED! x0123456789">DOWN FOR GOOD! ELIMINATED! x0123456789</b><span>Clone <em>+$0123456789</em></span>'
-      for (const e of [this.combo, this.callout, this.prompt, this.status, this.streak, this.oBar]) e.classList.add('on')
+      for (const e of [this.combo, this.callout, this.prompt, this.status, this.streak, this.oBar, this.oShield]) e.classList.add('on')
       this.combo.classList.toggle('hot', cls !== 'elim')
       for (let t = -1; t < 5; t++) this.feedLine("Capt. Crumb's Clone", t, 'Brawler Blockbeard Lady Wobble', 4 - t)
       this.comboWord.textContent = 'NICE! GREAT!'
@@ -131,7 +133,7 @@ export class Hud {
     this.comboWord.textContent = ''
     root.classList.toggle('started', !!this.cache.started)
     await this.warmMenu?.(next)
-    this.cache.obar = this.cache.orew = undefined
+    this.cache.obar = this.cache.orew = this.cache.shield = undefined
   }
 
   // --- Values ----------------------------------------------------------------------
@@ -154,6 +156,12 @@ export class Hud {
       })
       this.set('orew', o.reward, (v) => (this.oBar.children[2].innerHTML = SVG[v] ?? ''))
     }
+    // Newcomer Shield: under the objective, so it can never cover another zone.
+    this.shieldEnd = p.shield === SHIELD.GRACE ? (this.shieldEnd ?? sim.time + NEWCOMER.grace) : null // the server's clock
+    this.set('shield', p.shield === SHIELD.WAITING ? 'Protected until your first clone!' : p.shield ? `Shield ends in ${Math.max(1, Math.ceil(this.shieldEnd - sim.time))}` : '', (v) => {
+      this.oShield.classList.toggle('on', !!v)
+      if (v) this.oShield.textContent = v
+    })
     const t = sim.teams[0]
     const started = sim.director.stage !== 'pad' && sim.director.stage !== 'build'
     this.set('started', started, (v) => this.root.classList.toggle('started', v))

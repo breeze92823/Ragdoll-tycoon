@@ -145,6 +145,7 @@ export class Labels {
     a.text('full', 'ARMY FULL', { size: 34, color: '#a9dcff' })
     for (const n of new Set(Object.values(CLONE_TYPES).map((t) => t.capacity))) a.text(`uses${n}`, `Uses ${n} capacity`, { size: 28 })
     a.text('uses0', ' ', { size: 28 })
+    a.text('shielded', 'New player – protected', { size: 28, color: '#8fe9ff' })
     a.text('blocked', 'SAFE', { size: 30, color: '#ffe27a', italic: true })
     SPEECH.forEach((s, i) => a.text(`say${i}`, s, { size: 28, bubble: true, pad: 12 }))
     a.texture.needsUpdate = true

@@ -1,6 +1,6 @@
 // Draws the simulation: character bodies, labels, bars, decals, and the reaction to events.
 import { Color, Matrix4, Vector3 } from 'three'
-import { BASE_LEVELS, CLONE_TYPES, COARSE_POINTER, LIFE, LIVES, MUTATIONS, SIM, TEAMS, WEAPONS, WORLD } from '../config.js'
+import { BASE_LEVELS, CLONE_TYPES, COARSE_POINTER, LIFE, LIVES, MUTATIONS, SHIELD, SIM, TEAMS, WEAPONS, WORLD } from '../config.js'
 import { cloneName, guidePoint, levelOf, nearBoard, SLOTS, statsOf, usedCapacity } from '../sim/base.js'
 import { BASES, worldX, worldZ } from '../sim/layout.js'
 import { ACT } from '../sim/fighter.js'
@@ -79,7 +79,7 @@ export class Stage {
   buildLabels() {
     const L = this.labels
     this.baseLabels = BASES.map((b, i) => L.item({ x: worldX(b, 0, WORLD.halfD), z: worldZ(b, 0, WORLD.halfD), y: 3.5, lines: [[`base${i}`, i ? 1 : 1.35]], px: i ? 27 : 34, min: 6.5, max: i ? 75 : 100, priority: i ? 2 : 6, world: i ? 1.1 : 1.0 }))
-    this.heroLabels = TEAMS.map((_, i) => (i ? L.item({ lines: [[`hero${i}`, 1]], px: 25, max: 30, priority: 3 }) : null))
+    this.heroLabels = TEAMS.map((_, i) => (i ? L.item({ lines: HERO_LINES[i][0], px: 25, max: 30, priority: 3 }) : null))
     const own = (u, v) => ({ x: worldX(BASES[0], u, v), z: worldZ(BASES[0], u, v) })
     this.padLabel = L.item({ ...own(WORLD.pad.u, WORLD.pad.v), y: 1.55, lines: [['machine', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
     this.brewPadLabel = L.item({ ...own(WORLD.cauldron.padU, WORLD.cauldron.padV), y: 1.55, lines: [['cauldron', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
@@ -201,6 +201,12 @@ export class Stage {
       }
       case 'blocked':
         if (near) P.ring(x, 1, z, 2, 1, 0.85, 0.3)
+        A.play('block', at)
+        if (a.shield && b?.player) hud.call('<span style="color:#8fe9ff">New player – protected</span>')
+        break
+      case 'shieldEnd':
+        hud.call(SHIELD_END[e.text] ?? SHIELD_END.over, 2.6)
+        P.ring(x, 1, z, 4, 0.45, 0.85, 1)
         A.play('block', at)
         break
       case 'limb':
@@ -487,7 +493,7 @@ export class Stage {
       const kit = f.stats
       forwardKinematics(this.anim[i].pose, s.x, s.y, s.z, s.yaw, this.parts, i * N, kit.w, kit.h)
       const p = this.anim[i].pose
-      const guard = f.protect > 0.05 ? 0.55 + 0.45 * Math.sin(this.time * 14) : 0
+      const guard = f.protect > 0.05 && !f.shield ? 0.55 + 0.45 * Math.sin(this.time * 14) : 0
       const expr = f.state === LIFE.DOWNED ? 2 : s.flash > 0.05 || f.stun > 0 ? 2 : f.act === ACT.ATTACK || f.ai.target >= 0 ? 1 : f.state === LIFE.INJURED ? 2 : 0
       const flash = s.flash > 0.35 ? s.flash * 0.85 : 0
       const glow = f.reviver >= 0 ? 0.6 : 0
@@ -726,6 +732,7 @@ export class Stage {
       if (f.player) q.add(s.x, 0.045, s.z, 1.75, 1.75, SPRITE.RING, 1, 0.88, 0.2, 0.75, 0, 1, 0.4)
       else if (f.mut && !down) q.add(s.x, 0.045, s.z, 1.7 * f.stats.w, 1.7 * f.stats.w, SPRITE.RING, ...this.mutColors[f.mut], 0.7, 0, 1, 0.5)
       else if (f.team === 0 && !down) q.add(s.x, 0.045, s.z, 1.45 * f.stats.w, 1.45 * f.stats.w, SPRITE.RING, 0.35, 1, 0.5, 0.42, 0, 1, 0.3)
+      if (f.shield && !(f.player && this.firstPerson)) this.shieldBubble(s, f.shield === SHIELD.GRACE)
       if (f.reviver >= 0) {
         const a = (this.time * 1.4) % 1
         q.add(s.x, 0.05, s.z, 1 + a * 2.2, 1 + a * 2.2, SPRITE.RING, 0.35, 1, 0.5, 1 - a, 0, 1, 0.6)
@@ -742,6 +749,16 @@ export class Stage {
       }
       if (Math.random() < 0.2) this.particles.spawn(SPRITE.SPARK, x + (Math.random() - 0.5) * 2, 0.3, z + (Math.random() - 0.5) * 2, 0, 1.6, 0, 0.2, 0.9, 0.5, 1, 0.6, { add: 0.8, spin: 3 })
     }
+  }
+
+  // The Newcomer Shield: a soft bubble that flickers while it is running out.
+  shieldBubble(s, ending) {
+    const q = this.particles.quads
+    const a = ending ? 0.55 + 0.45 * Math.sin(this.time * 9) : 0.9 + 0.1 * Math.sin(this.time * 2.5)
+    const d = 3.1 + 0.07 * Math.sin(this.time * 2.5)
+    q.add(s.x, s.y + 1.2, s.z, d, d, SPRITE.RING, 0.45, 0.88, 1, 0.8 * a, 0, 0, 0.5)
+    q.add(s.x, s.y + 1.2, s.z, d * 1.1, d * 1.1, SPRITE.GLOW, 0.3, 0.75, 1, 0.22 * a, 0, 0, 0.8)
+    q.add(s.x, 0.05, s.z, 2.9, 2.9, SPRITE.RING, 0.45, 0.88, 1, 0.6 * a, 0, 1, 0.5)
   }
 
   // Everything drawn as text or bars; runs after the camera has moved.
@@ -779,6 +796,7 @@ export class Stage {
       const s = this.show[f.id]
       const it = this.heroLabels[i]
       it.show = f.alive
+      it.lines = HERO_LINES[i][f.shield ? 1 : 0]
       it.x = s.x
       it.z = s.z
       it.y = s.y + (f.state === LIFE.DOWNED ? 1.35 : 2.55)
@@ -821,6 +839,12 @@ export class Stage {
     return clamp(this.fight * 0.6 + n * 0.14, 0, 1)
   }
   frame = 0
+}
+const HERO_LINES = TEAMS.map((_, i) => [[[`hero${i}`, 1]], [['shielded', 0.85], [`hero${i}`, 1]]])
+const SHIELD_END = {
+  left: 'You left your base: <i>shield off!</i>',
+  attack: 'You attacked: <i>shield off!</i>',
+  over: 'Shield off. <span style="color:#6dff74">Time to fight!</span>',
 }
 const FULL_ANIM = COARSE_POINTER ? 20 : 32 // m within which characters animate every frame
 let sim0 = { x: 0, z: 0 }

@@ -305,6 +305,7 @@ export class NetGame {
     f.maxHp = s.maxHp
     f.state = s.state
     f.protect = s.protect
+    f.shield = s.shield
     f.armLost = s.armLost
     f.legLost = s.legLost
     f.downT = s.downT
@@ -436,6 +437,7 @@ export class NetGame {
       this.director.multi = e.v
       if (e.v > 1) sim.emit('multi', null, null, 0, 0, 0, 0, 0, e.v)
     } else if (e.type === 'streak') sim.emit('streak', null, null, 0, 0, 0, 0, 0, e.v)
+    else if (e.type === 'shield') sim.emit('shieldEnd', me, null, me.x, 1, me.z, 0, 0, 0, false, e.text)
     else if (e.type === 'weapon' && WEAPONS[e.text]) sim.emit('weapon', me, null, e.x, 1, e.z, 0, 0, 0, false, e.text)
     else if (e.type === 'goal') sim.emit('goal', me, null, e.x, 1, e.z, 0, 0, e.v ?? ECONOMY.heroKill)
   }
