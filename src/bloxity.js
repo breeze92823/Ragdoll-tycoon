@@ -98,6 +98,25 @@ function onUser() {
   emit(authListeners, authState)
 }
 
+// 'guest', 'signed_in' or 'unknown'. Bloxity gives every guest an account with an id and a token,
+// so a user object does not mean somebody signed in. Of what the SDK offers a game, only
+// getInventory() tells the two apart; nothing else in its answer is used.
+export async function accountKind(user, wait = 2000) {
+  if (!user || user.isGuest) return 'guest'
+  let timer
+  try {
+    const ask = sdk()?.avatar?.getInventory?.()
+    if (!ask) return 'unknown'
+    const late = new Promise((r) => (timer = setTimeout(r, wait)))
+    const { signedIn } = (await Promise.race([ask, late])) ?? {}
+    return typeof signedIn === 'boolean' ? (signedIn ? 'signed_in' : 'guest') : 'unknown'
+  } catch {
+    return 'unknown'
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Name for the HUD badge.
 export function displayName() {
   const u = authState.user

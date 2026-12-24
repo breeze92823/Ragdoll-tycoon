@@ -350,6 +350,7 @@ syncYawToPlayer()
 onModeChanged(() => (stage.firstPerson = isFirstPerson()))
 bloxity.onRespawnRequest(goHome)
 let identity = ''
+let labelled = null // the player analytics was last told about
 bloxity.subscribeAuth(({ ready, user }) => {
   const id = user ? String(user._id || user.id) : ''
   // Signing in or out mid-session: the server loads the right save, in the same room.
@@ -364,10 +365,19 @@ bloxity.subscribeAuth(({ ready, user }) => {
   }
   if (!ready) return
   identity = id
-  const signedIn = !!user && !user.isGuest
-  analytics.setAccount(signedIn)
-  void analytics.start({ signedIn, onLeave: () => tracker.flush() })
+  void labelPlayer(user)
 })
+// Analytics starts under the right kind of player. Asked again only for another player or name: a
+// guest who signs in may keep the same id.
+async function labelPlayer(user) {
+  const who = user ? `${user._id || user.id}|${user.username}` : ''
+  if (who === labelled) return
+  labelled = who
+  const kind = await bloxity.accountKind(user)
+  if (who !== labelled) return // changed meanwhile
+  analytics.setAccount(kind)
+  void analytics.start({ onLeave: () => tracker.flush() })
+}
 bloxity.onAvatarChanged(() => net.say('avatar', { avatar: avatarJson(), walk: walkId() }))
 bloxity.onProportionsChanged(() => net.say('avatar', { avatar: avatarJson(), walk: walkId() }))
 let pollT = 0

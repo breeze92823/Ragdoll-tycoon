@@ -14,7 +14,7 @@ const MAX_ERRORS = 5 // different ones per page
 let ga = null // the SDK's namespace once it runs
 let queue = [] // calls made before that
 let started = false
-const dims = { account: 'guest', mode: 'solo' }
+const dims = { account: 'unknown', mode: 'solo' }
 
 function call(fn) {
   if (!enabled) return
@@ -46,8 +46,9 @@ export function error(severity, message) {
   call((G, ns) => G.addErrorEvent(ns.EGAErrorSeverity[severity], text))
 }
 
-export function setAccount(signedIn) {
-  dims.account = signedIn ? 'signed_in' : 'guest'
+// kind: 'guest', 'signed_in' or 'unknown' (bloxity.accountKind)
+export function setAccount(kind) {
+  dims.account = kind
   if (ga) call((G) => G.setCustomDimension01(dims.account))
 }
 export function setMode(online) {
@@ -55,17 +56,16 @@ export function setMode(online) {
   if (ga) call((G) => G.setCustomDimension03(dims.mode))
 }
 
-// Called once it is known whether the player is signed in, so the visit is counted under the right
+// Called once it is known whether the player is a guest, so the visit is counted under the right
 // kind of player. onLeave: the page is going away, last chance to report.
-export async function start({ signedIn, onLeave }) {
+export async function start({ onLeave }) {
   if (!enabled || started) return
   started = true
-  setAccount(signedIn)
   try {
     const ns = await import('gameanalytics')
     const G = ns.gameanalytics.GameAnalytics
     G.configureBuild(String(ENV.VITE_BUILD || 'local').slice(0, 32))
-    G.configureAvailableCustomDimensions01(['guest', 'signed_in'])
+    G.configureAvailableCustomDimensions01(['guest', 'signed_in', 'unknown'])
     G.configureAvailableCustomDimensions02(['touch', 'desktop'])
     G.configureAvailableCustomDimensions03(['solo', 'online'])
     G.configureAvailableResourceCurrencies(['cash'])
