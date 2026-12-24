@@ -14,11 +14,12 @@
       #boot small { font-size: 0.32em; }
       #boot.done { opacity: 0; pointer-events: none; }
     </style>
+    <!-- Bloxity Legion SDK: optional at runtime. Deferred and in <head>: the build puts the game's
+         module script at the end of <head>, and deferred scripts run in document order. -->
+    <script defer src="https://sdk.bloxity.io/v1/legion-sdk.min.js"></script>
   </head>
   <body>
     <div id="boot"><div>Ragdoll Tycoon<br /><small>Sharpening swords...</small></div></div>
-    <!-- Bloxity Legion SDK: optional at runtime. Deferred, so it still runs before main.js. -->
-    <script defer src="https://sdk.bloxity.io/v1/legion-sdk.min.js"></script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>
