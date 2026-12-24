@@ -199,3 +199,55 @@
 }
 /* Clear of a two-line objective on upright phones. */
 @media (max-width: 560px) { .title { top: 31%; } }
+
+/* --- Touch phones held sideways -----------------------------------------------------
+   With the browser's bars showing only about 280 px of height is left, so everything hugs an
+   edge and the middle stays free: goal between the toolbar and the top buttons, counters and
+   feed under those buttons, health between the thumbs. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .touch-ui {
+    --pad: clamp(12px, 3vmin, 24px); /* as in touch.css */
+    --jump: clamp(72px, 20vmin, 100px);
+    --cl: calc(var(--jump) + clamp(52px, 14vmin, 70px) + 12px);
+    --atk: 76px;
+    --joy: calc(var(--l) + var(--pad) + clamp(104px, 28vmin, 150px) + 20px); /* right of the joystick */
+    --act: calc(var(--r) + var(--pad) + var(--cl) + 8px); /* left of the jump cluster */
+    --mid-r: calc(var(--act) + var(--atk) + 10px);
+    --under: calc(var(--t) + var(--pad) + 50px); /* under the top buttons */
+    --strip-l: min(calc(var(--res-w) + 8px), calc(100vw - 350px));
+    --strip-r: calc(var(--r) + var(--pad) + 162px);
+  }
+  /* Beside the jump cluster rather than on top of it, where it ran into the top buttons. */
+  .touch-ui .touch-btn.attack { width: var(--atk); height: var(--atk); right: var(--act); bottom: calc(var(--b) + var(--pad)); }
+  .touch-ui .touch-btn.interact { width: 120px; height: 44px; right: calc(var(--r) + var(--pad) + var(--jump) + 8px); bottom: calc(var(--b) + var(--pad) + var(--atk) + 6px); }
+  .touch-ui .touch-btn.interact span { font-size: 13px; }
+
+  .touch-ui .cash { left: var(--strip-l); right: var(--strip-r); translate: none; top: calc(4px + var(--t)); font-size: 20px; text-align: center; }
+  .touch-ui .objective { left: var(--strip-l); right: var(--strip-r); width: auto; translate: none; top: calc(27px + var(--t)); gap: 2px; }
+  .touch-ui .o-text { font-size: 12.5px; }
+  .touch-ui .o-bar { width: min(150px, 78%); height: 11px; border-radius: 6px; }
+  .touch-ui .o-bar span { font-size: 10px; line-height: 11px; }
+  .touch-ui .o-bar em { width: 20px; height: 20px; right: -15px; } .touch-ui .o-bar em svg { width: 14px; }
+  .touch-ui .o-shield { font-size: 11px; padding: 0 8px 1px; border-width: 1px; }
+
+  .touch-ui .stats { left: auto; right: calc(var(--r) + var(--pad)); top: var(--under); font-size: 14px; gap: 10px; } .touch-ui .stats svg { width: 15px; }
+  .touch-ui .feed { left: auto; right: calc(var(--r) + var(--pad)); top: calc(var(--under) + 18px); width: 220px; height: 30px; font-size: 10.5px; }
+  .touch-ui .line { height: 15px; justify-content: flex-end; }
+  .touch-ui .streak { left: auto; translate: none; right: calc(var(--r) + var(--pad) + 140px); bottom: auto; top: calc(var(--under) - 2px); font-size: 10px; } .touch-ui .streak b { font-size: 17px; }
+  .touch-ui .combo { top: calc(var(--under) + 52px); right: calc(var(--r) + var(--pad) + var(--jump) + 8px); width: 200px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+  .touch-ui .c-row { grid-area: 1 / 2; } .touch-ui .c-row b { font-size: 22px; margin-right: 3px; } .touch-ui .c-row span { font-size: 13px; }
+  .touch-ui .c-word { grid-area: 1 / 1; font-size: 13px; height: auto; }
+  .touch-ui .c-bar { grid-area: 2 / 1 / 3 / 3; width: 90px; height: 3px; border-width: 1px; }
+
+  .touch-ui .bottom, .touch-ui .status, .touch-ui .callout, .touch-ui .announce, .touch-ui .revive-ad { left: var(--joy); right: var(--mid-r); width: auto; translate: none; }
+  .touch-ui .bottom { justify-content: center; bottom: calc(6px + var(--b)); }
+  .touch-ui .slot { width: 38px; height: 38px; border-width: 2px; flex: none; } .touch-ui .s-icon svg { width: 24px; } .touch-ui .slot small { display: none; }
+  .touch-ui .health { flex: 0 1 150px; min-width: 0; } .touch-ui .h-bar { width: auto; height: 14px; border-width: 2px; border-radius: 8px; } .touch-ui .h-bar span { font-size: 12px; line-height: 14px; }
+  /* Health is empty while down, so the revive or respawn message takes its place. */
+  .touch-ui .status { bottom: calc(10px + var(--b)); font-size: 12px; } .touch-ui .status div { height: 5px; margin: 3px auto 0; max-width: 260px; }
+  .touch-ui .status.on + .bottom { visibility: hidden; }
+  .touch-ui .callout { bottom: calc(48px + var(--b)); font-size: 12px; height: 15px; }
+  .touch-ui .announce { bottom: calc(64px + var(--b)); height: 36px; } .touch-ui .announce b { font-size: 19px; } .touch-ui .announce span { font-size: 11.5px; }
+  .touch-ui .title { top: calc(74px + var(--t)); } .touch-ui .title b { font-size: 28px; }
+  .touch-ui .revive-ad { transform: none; margin: 0 auto; width: fit-content; max-width: calc(100vw - var(--joy) - var(--mid-r)); min-height: 44px; padding: 4px 12px; font-size: 14px; bottom: calc(50px + var(--b)); }
+}

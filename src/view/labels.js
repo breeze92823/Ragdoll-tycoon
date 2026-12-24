@@ -212,6 +212,7 @@ export class Labels {
     this.k = (2 * Math.tan((camera.fov * Math.PI) / 360)) / h // world units per pixel at distance 1
     this.rects.length = 0
     this.ui = clamp(Math.min(w, h * 1.35) / 1000, 0.76, 1.15) // smaller text on small screens
+    this.slim = w > h && h <= 520 ? clamp(h / 520, 0.6, 0.85) : 1 // fighters' bars on phones held sideways
   }
   depth(x, y, z) {
     tmp.set(x, y, z).applyMatrix4(this.camera.matrixWorldInverse)

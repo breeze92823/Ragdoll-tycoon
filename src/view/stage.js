@@ -801,6 +801,7 @@ export class Stage {
       it.z = s.z
       it.y = s.y + (f.state === LIFE.DOWNED ? 1.35 : 2.55)
     }
+    const slim = L.slim
     for (let i = 0; i < MAXF; i++) {
       const f = sim.fighters[i]
       if (!f.active || f.state === LIFE.DEAD || f.player) continue
@@ -811,11 +812,11 @@ export class Stage {
       if (f.mut && f.state !== LIFE.DOWNED) L.mutant(f, s.x, top + 0.42, s.z, clamp((24 - d) / 4, 0, 1))
       if (f.state === LIFE.DOWNED) {
         const ally = f.team === 0
-        if (f.reviver >= 0) L.bar(s.x, 1.15, s.z, 64, 9, f.reviveP, GREEN)
-        else L.bar(s.x, 1.15, s.z, 58, 8, f.downT / LIVES.downTime, ORANGE)
+        if (f.reviver >= 0) L.bar(s.x, 1.15, s.z, 64 * slim, 9 * slim, f.reviveP, GREEN)
+        else L.bar(s.x, 1.15, s.z, 58 * slim, 8 * slim, f.downT / LIVES.downTime, ORANGE)
         if (ally) L.icon('revive', s.x, 1.15, s.z, 34 + 4 * Math.sin(this.time * 7), 28)
       } else if (f.hurtT < 4 || f.state === LIFE.INJURED || (f.kind === 'hero' && d < 14)) {
-        L.bar(s.x, top, s.z, f.kind === 'hero' ? 74 : 52, f.kind === 'hero' ? 8 : 6, f.hp / f.maxHp, f.team === 0 ? GREEN : f.team < 0 ? RED : this.barColors[f.team])
+        L.bar(s.x, top, s.z, (f.kind === 'hero' ? 74 : 52) * slim, (f.kind === 'hero' ? 8 : 6) * slim, f.hp / f.maxHp, f.team === 0 ? GREEN : f.team < 0 ? RED : this.barColors[f.team])
       }
     }
     L.end(dt)
