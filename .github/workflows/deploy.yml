@@ -52,6 +52,12 @@ jobs:
         # VITE_DEV_MODE is deliberately unset so deployed builds use the real Bloxity SDK/CDN.
         # No server URL: built games always reach Ragdoll-tycoon-backend through the
         # Bloxity matchmaker (Legion.SDK.net.resolveEndpoint in src/bloxity.js).
+        # GameAnalytics stays off until its keys are set (one GA game per channel). They end up in
+        # the public build by design.
+        env:
+          VITE_GA_KEY: ${{ github.ref_name == 'main' && secrets.GA_KEY_PROD || github.ref_name != 'main' && secrets.GA_KEY_DEV || '' }}
+          VITE_GA_SECRET: ${{ github.ref_name == 'main' && secrets.GA_SECRET_PROD || github.ref_name != 'main' && secrets.GA_SECRET_DEV || '' }}
+          VITE_BUILD: 1.0.${{ github.run_number }}
         run: |
           if [ "${{ steps.channel.outputs.channel }}" = "prod" ]; then
             npm run build

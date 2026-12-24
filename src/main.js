@@ -1,5 +1,6 @@
 // Boot and main loop: input -> simulation -> stage -> camera -> HUD -> render.
 import { NoToneMapping, BasicShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
+import * as analytics from './analytics.js'
 import * as bloxity from './bloxity.js'
 import { setCameraSensitivity, getYaw, syncYawToPlayer, update as updateCamera } from './camera.js'
 import { AI, BASE_LEVELS, CAMERA, COARSE_POINTER, DEFAULT_SETTINGS, DEV_MODE, FONT, LIFE, TEAMS } from './config.js'
@@ -17,6 +18,7 @@ import { isFirstPerson, onModeChanged, toggleMode } from './modes.js'
 import { bindMap } from './physics.js'
 import { mirrorPlayer } from './player.js'
 import { installTouch } from './touch.js'
+import { Tracker } from './tracker.js'
 import { actions, installActions, releaseActions } from './ui/actions.js'
 import { Arrows } from './view/arrows.js'
 import { Ragdolls } from './view/ragdolls.js'
@@ -24,6 +26,9 @@ import './view/shadows.js'
 import { Shake } from './view/shake.js'
 import { Stage } from './view/stage.js'
 
+analytics.design('Boot:Start')
+addEventListener('error', (e) => analytics.error('Error', e.message))
+addEventListener('unhandledrejection', (e) => analytics.error('Error', e.reason?.message ?? e.reason))
 bloxity.init()
 // Nothing is saved in the browser: the server keeps a signed-in player's progress and settings.
 const settings = { ...DEFAULT_SETTINGS }
@@ -86,6 +91,7 @@ await Promise.all([
 ])
 
 const sim = new Sim({ seed: (Math.random() * 1e9) | 0 })
+const tracker = new Tracker(sim, analytics)
 let stage = null
 let cold = true // materials still to be drawn once
 let shadows = -1
@@ -110,22 +116,28 @@ const net = new NetGame(sim, {
   ready: () => bloxity.authState.ready,
   joinOptions() {
     const user = bloxity.authState.user
-    const options = { token: bloxity.getToken(), name: bloxity.sdk() ? bloxity.displayName() : '', avatar: avatarJson(), walk: walkId(), settings: changed, save: sim.director.tutorialDone ? sim.director.serialize() : null }
+    const options = { token: bloxity.getToken(), name: bloxity.sdk() ? bloxity.displayName() : '', avatar: avatarJson(), walk: walkId(), settings: changed, tutorialDone: sim.director.tutorialDone }
     if (import.meta.env.DEV || DEV_MODE) options.devId = devId()
     return { options, userId: user ? String(user._id || user.id) : undefined }
   },
   onState(online, room) {
     bloxity.updateRoom(online ? room : '')
     if (!online) applyRoster([])
+    analytics.setMode(online)
+    tracker.rebase()
+    tracker.count(online ? 'Net:Joined' : 'Net:Lost')
   },
   onRoster: (roster) => applyRoster(roster),
   onEmote: (team, id) => stage.remotes.emote(team, id),
   onItem: (m) => platform.item(m),
+  onAuth: (ok) => analytics.design(ok ? 'Account:Switched' : 'Account:Refused'),
   // The server's word on a purchase; the menu already answered from what it knew.
   onBase(m) {
     if (m.refused) team.refuse(m.refused)
+    if (m.refused === 'cash') tracker.count('Shop:NoCash:Server')
   },
   onWelcome(m) {
+    tracker.rebase()
     platform.item({ progress: m.videoProgress })
     Object.assign(settings, m.settings)
     for (const key of Object.keys(m.settings ?? {})) applySetting(key)
@@ -191,6 +203,7 @@ bloxity.onSetting((key, value) => {
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault()
   lost = true
+  analytics.error('Critical', 'WebGL context lost')
 })
 canvas.addEventListener('webglcontextrestored', () => {
   lost = false // three re-uploads every resource by itself
@@ -236,7 +249,11 @@ function drivePlayer() {
 team = new TeamMenu(hud.root, {
   sim,
   portraits: stage.portraits,
-  buy: (type) => (net.online ? net.buy(type) : base.buyClone(sim, 0, type)),
+  buy(type) {
+    const no = net.online ? net.buy(type) : base.buyClone(sim, 0, type)
+    if (no === 'cash') tracker.count(`Shop:NoCash:${type}`)
+    return no
+  },
   assign: (slot, type) => (net.online ? net.assign(slot, type) : base.assignClone(sim, 0, slot, type)),
   // The battle goes on behind it; only this player's input stops.
   onOpen(open) {
@@ -275,6 +292,7 @@ const refusal = {
 function evolveBase() {
   const no = net.online ? net.evolve() : base.evolve(sim, 0)
   if (!no) return
+  if (no === 'cash') tracker.count(`Shop:NoCash:${BASE_LEVELS[sim.teams[0].level + 1].name}`)
   hud.call(refusal[no]())
   audio.play('denied', { vary: 0 })
 }
@@ -334,16 +352,21 @@ bloxity.onRespawnRequest(goHome)
 let identity = ''
 bloxity.subscribeAuth(({ ready, user }) => {
   const id = user ? String(user._id || user.id) : ''
-  // Signing in or out mid-session: join again so the server loads the right save.
+  // Signing in or out mid-session: the server loads the right save, in the same room.
   if (ready && id !== identity) {
-    net.leave()
-    // One account's progress never carries to the next.
-    if (identity) {
+    net.identify()
+    // One account's progress never carries to the next (in a room the server sees to that).
+    if (identity && !net.online) {
       sim.load((Math.random() * 1e9) | 0)
+      tracker.rebase()
       for (const s of stage.show) s.uid = -1
     }
   }
-  if (ready) identity = id
+  if (!ready) return
+  identity = id
+  const signedIn = !!user && !user.isGuest
+  analytics.setAccount(signedIn)
+  void analytics.start({ signedIn, onLeave: () => tracker.flush() })
 })
 bloxity.onAvatarChanged(() => net.say('avatar', { avatar: avatarJson(), walk: walkId() }))
 bloxity.onProportionsChanged(() => net.say('avatar', { avatar: avatarJson(), walk: walkId() }))
@@ -355,6 +378,8 @@ platform = initPlatform({
   stage,
   hud,
   audio,
+  analytics,
+  tracker,
   // An ad covers the game: silent, and offline paused; in a room the bot AI takes over.
   setAdBreak(on) {
     adBreak = on
@@ -385,6 +410,7 @@ function frame(now) {
   }
   if (!net.update(dt) && !frozen) sim.update(dt)
   platform.update(dt)
+  if (!frozen) tracker.update(dt) // a paused battle keeps its events for later
   const step = frozen ? 0 : dt
   stage.update(step, frozen)
 
@@ -429,4 +455,5 @@ boot.style.opacity = ''
 boot.classList.add('done')
 setTimeout(() => boot.remove(), 600)
 bloxity.notifyFirstFrame()
+analytics.design('Boot:FirstFrame', Math.round(performance.now() / 100) / 10)
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) window.__game = { AI, base, frame, sim, net, stage, rig, quality, perf, input: inputState, actions, hud, team, audio, renderer, scene, camera, getYaw }

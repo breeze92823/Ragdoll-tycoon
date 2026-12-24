@@ -63,6 +63,9 @@ export class NetGame {
     this.roster = []
     this.localRoster = []
     this.away = false
+    this.joinedAs = undefined // the account the server was last told about
+    this.authTries = 0
+    this.resume = '' // the server's ticket for this page's progress, for after a lost connection
     this.ids = 0 // connection serial: late messages of an old room are ignored
   }
 
@@ -80,7 +83,8 @@ export class NetGame {
     this.connecting = true
     try {
       const { options, userId } = this.hooks.joinOptions()
-      const { room, relay } = await joinRoom(options, userId)
+      this.joinedAs = userId
+      const { room, relay } = await joinRoom({ ...options, resume: this.resume }, userId)
       this.retry = 2
       this.attach(room, relay)
     } catch (err) {
@@ -96,6 +100,16 @@ export class NetGame {
     this.timer = setTimeout(() => (this.timer = 0), delay * 1000)
   }
 
+  // The player signed in or out: the server switches accounts on the same connection, so they stay
+  // in the room with their friends. Also run on every welcome, for a sign-in while joining.
+  identify() {
+    if (!this.room || this.seat < 0) return
+    const { options, userId } = this.hooks.joinOptions()
+    if (userId === this.joinedAs) return
+    this.joinedAs = userId
+    this.room.send('auth', options)
+  }
+
   leave() {
     const room = this.room
     if (!room) return
@@ -107,14 +121,29 @@ export class NetGame {
     const serial = ++this.ids
     this.room = room
     this.seat = -1
+    this.authTries = 0
     this.queue = []
     this.current = null
     this.teamsMsg = null
     const on = (type, fn) => room.onMessage(type, (m) => serial === this.ids && fn(m))
     on('welcome', (m) => {
       this.seat = m.seat
+      this.resume = m.resume
       this.hooks.onWelcome?.(m)
       this.roomRef = relay ? `${relay}~${room.roomId}` : room.roomId
+      this.identify()
+    })
+    // Bloxity could not confirm the sign-in: the game goes on as a guest while it is tried again.
+    on('auth', (m) => {
+      this.hooks.onAuth?.(m.ok)
+      if (m.ok) this.authTries = 0
+      else if (this.authTries++ < 3) {
+        setTimeout(() => {
+          if (serial !== this.ids) return
+          this.joinedAs = null
+          this.identify()
+        }, 3000 * this.authTries)
+      }
     })
     on('roster', (list) => {
       this.roster = list

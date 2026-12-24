@@ -19,7 +19,7 @@ const BOARDS = [
 ]
 const DEATH_WAIT = 15 // s: never keep a hero down longer than this for the death screen
 
-export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
+export function initPlatform({ sim, net, stage, hud, audio, analytics, tracker, setAdBreak }) {
   const SDK = sdk()
   const off = { update() {}, roster() {}, panel() {}, item() {} }
   if (!SDK) return off
@@ -71,11 +71,16 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
   let config = null
   attempt(() => Promise.resolve(SDK.videoRewards?.getConfig()).then((c) => (config = c)).catch(() => {}))
 
-  async function watch(run) {
+  async function watch(placement, run) {
     setAdBreak(true)
     try {
-      return await run()
+      const r = await run()
+      const done = r?.status === 'completed'
+      analytics.ad(done ? 'Show' : 'FailedShow', placement)
+      if (done) analytics.ad('RewardReceived', placement)
+      return r
     } catch {
+      analytics.ad('FailedShow', placement)
       return null
     } finally {
       setAdBreak(false)
@@ -103,7 +108,7 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
     watching = true
     revive.hidden = true
     const uid = death.uid
-    const r = await watch(() => SDK.videoRewards.watchRevive())
+    const r = await watch('revive', () => SDK.videoRewards.watchRevive())
     watching = false
     if (r?.status !== 'completed' || !death || death.uid !== uid) return release()
     used++
@@ -134,6 +139,7 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
       }
       if (adsReady() && config?.revive?.enabled !== false && used < (config?.revive?.perRun ?? 1)) {
         revive.hidden = false
+        tracker.count('Ads:ReviveOffered')
         document.exitPointerLock?.()
       }
     }
@@ -157,11 +163,14 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
   label()
   stash.addEventListener('click', async (e) => {
     e.preventDefault()
-    const r = await watch(() => SDK.videoRewards.watchItem(VIDEO_ITEM.id))
+    const r = await watch('cash_stash', () => SDK.videoRewards.watchItem(VIDEO_ITEM.id))
     if (r?.status !== 'completed') return
     if (net.online) return net.say('item', { id: VIDEO_ITEM.id, token: r.rewardToken })
     progress = (progress + 1) % VIDEO_ITEM.videos
-    if (!progress) sim.teams[0].cash += VIDEO_ITEM.cash
+    if (!progress) {
+      sim.teams[0].cash += VIDEO_ITEM.cash
+      tracker.earn('video', VIDEO_ITEM.cash)
+    }
     label()
   })
 
@@ -177,6 +186,7 @@ export function initPlatform({ sim, net, stage, hud, audio, setAdBreak }) {
       known = list.length ? names : null
     },
     item(m) {
+      if (m.granted) tracker.earn('video', VIDEO_ITEM.cash)
       progress = m.progress
       label()
     },
