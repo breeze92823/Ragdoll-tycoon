@@ -30,7 +30,7 @@ Sword-fighting clone tycoon. Three.js + Vite + Rapier, plain JS modules (no Type
 - Three's PCF shadow filter halves the frame rate on integrated GPUs; `view/shadows.js` swaps in a 4-sample one.
 - `Stage.warm()` and `Hud.warm()` draw everything once behind the loading screen. New materials or HUD effects must be covered there, or their first use freezes the game.
 - No CSS filters and no gradients on rounded boxes in the HUD (each compiles a browser shader on first use, up to a second).
-- Evolution costs were set against measured income (about $2,000 a minute at 11 kills a minute): changing kill cash, streaks or goals moves the time to each level.
+- Evolution costs and clone prices were set together against measured income (about $2,000 a minute at 11 kills a minute): changing either, or kill cash, streaks or goals, moves the time to each level.
 - A clone's build (`stats.w`, `stats.h`) scales how it is drawn; its ragdoll is simulated at normal size and scaled when drawn.
 - HUD changes: check 1920x1080, 1366x768, 844x390 and 390x844. Bloxity draws its own toolbar and chat over the top-left corner; `Hud.reserve` keeps zones out of it.
 
