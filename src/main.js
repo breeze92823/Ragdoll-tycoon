@@ -361,6 +361,20 @@ addEventListener('keydown', (e) => {
   hud.debug.hidden = !hud.debug.hidden
 })
 if (new URLSearchParams(location.search).has('debug')) hud.debug.hidden = false
+// HUD layout check (CLAUDE.md, "HUD layout"): warns when lasting HUD pieces cover each other,
+// a touch button or Bloxity's corner, after loading and after every resize or rotation.
+if (import.meta.env.DEV || new URLSearchParams(location.search).has('debug')) {
+  let wait = 0
+  const check = () => {
+    clearTimeout(wait)
+    wait = setTimeout(() => {
+      const found = hud.overlaps()
+      if (found.length) console.warn(`HUD overlaps at ${innerWidth}x${innerHeight}: ${found.join(', ')}`)
+    }, 800)
+  }
+  addEventListener('resize', check)
+  setTimeout(check, 4000)
+}
 function debugOverlay(ms, cpu) {
   perf.frames++
   perf.t += ms

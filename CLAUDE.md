@@ -37,12 +37,21 @@ Sword-fighting clone tycoon. Three.js + Vite + Rapier, plain JS modules (no Type
 - Saves hold a goal's number, so add goals only at the end of `GOALS`; the list repeats from `GOAL_LOOP`.
 - Clone Training raises health and damage together, so 2% a level is about 44% more fighting power at level 10.
 - A clone's build (`stats.w`, `stats.h`) scales how it is drawn; its ragdoll is simulated at normal size and scaled when drawn.
-- HUD changes: check 1920x1080, 1366x768, 844x390 and 390x844. Bloxity draws its own toolbar and chat over the top-left corner; `Hud.reserve` keeps zones out of it.
+- HUD changes: follow "HUD layout" below. Bloxity draws its own toolbar and chat over the top-left corner; `Hud.reserve` keeps zones out of it.
 
 - The SDK `<script defer>` must stay in `<head>`: in the build the game module lands there, and order decides whether `window.Legion` exists.
 
 ## Mobile
 Every feature needs a touch path (Pointer Events), 44 px targets, safe areas, and portrait plus landscape. Phones are capped at pixel ratio 1.5 and 4 ragdolls.
+
+## HUD layout (phones especially)
+Players on phones reported the goal, "READY TO BUY", counters and kill feed covering the fight in portrait, and the Daily button sitting on the CAM button in landscape. To keep that from coming back:
+- **The middle of the screen belongs to the game.** Lasting HUD pieces (cash, goal, next-unlock bar, counters, kill feed, health, buttons) hug an edge or a corner. Only brief pop-ups (announce, callout, combo, title) may cross the middle, and they fade on their own.
+- **Phones held upright** (`max-width: 560px`): top-right column = day/respawn, then cash + settings, then Daily, then counters (`.stats`). Goal and next-unlock form one compact band right under `--res-h` (next-unlock row, then goal text with its bar beside it); the kill feed is two short lines under that band. Under 380 px wide the counters stack to stay right of the chat area. Nothing lasting goes below about `--res-h + 90px`.
+- **Phones held sideways** (`orientation: landscape and max-height: 520px`): the browser bars leave about 260-280 px of height, so the CAM button's top is only ~135 px down. Top row right = Daily, settings, day, respawn; cash and goal sit in the strip between the toolbar and that row (`--strip-l`/`--strip-r`, keep it at least 230 px wide); counters and feed under the top row on the right; health between the thumbs. Never stack anything in the right-hand column below the top row: that is where the touch cluster grows.
+- A new HUD piece or button gets its own spot in **both** phone layouts in `hud.css`, plus `Hud.overlaps()` if it is lasting. Long text (player names, clone names) is cut with an ellipsis, never left to run under something.
+- **Check before calling a HUD change done:** run with `?debug` (or in dev) at 1920x1080, 1366x768, 844x390, 800x282 (landscape phone with browser bars), 390x844, 412x680 and 360x600, with the goal bar, next-unlock bar, shield, Daily and a long kill feed showing. Every resize logs `HUD overlaps at WxH: ...` to the console if lasting pieces cover each other, a touch button or Bloxity's reserved areas; `__game.hud.overlaps()` returns the same list on demand. An empty list at every size is the bar.
+- Known exception: on landscape phones narrower than about 700 px, with no SDK (dev mode), Bloxity's estimated 330 px toolbar leaves no room, so the goal strip crosses it. The real toolbar is narrower.
 
 ## Deploy
 `.github/workflows/deploy.yml` uploads `dist/` to Bloxity Hosting (main = prod, dev = dev channel). `GAME_SLUG` in `config.js` must match the slug registered on bloxity.io. The git remote still points at another game's repository: change it before pushing.

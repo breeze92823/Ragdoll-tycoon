@@ -210,14 +210,21 @@
   .gear, .touch-ui .gear { top: calc(60px + var(--t)); right: calc(12px + var(--r)); width: 44px; height: 44px; }
   .daily-btn, .touch-ui .daily-btn { top: calc(112px + var(--t)); right: calc(11px + var(--r)); width: 46px; height: 46px; padding: 0; flex-direction: column; justify-content: center; gap: 0; font-size: 12px; line-height: 13px; }
   .daily-btn svg { width: 24px; } .daily-btn span, .daily-btn kbd { display: none; }
-  .objective { top: calc(var(--res-h) + 8px); width: calc(100vw - 28px); min-width: 0; gap: 5px; }
-  .o-text { font-size: 19px; }
-  .o-shield { font-size: 13px; padding: 0 10px 1px; margin-top: -3px; }
-  .o-next { gap: 5px; } .o-next div { width: 224px; height: 17px; border-width: 2px; } .o-next span { font-size: 12.5px; line-height: 17px; } .o-next b { font-size: 11px; height: 18px; line-height: 18px; padding: 0 6px; }
-  .o-bar { height: 19px; width: 220px; } .o-bar span { font-size: 14px; line-height: 16px; } .o-bar em { width: 32px; height: 32px; } .o-bar em svg { width: 22px; }
-  .stats { top: calc(var(--res-h) + 84px); font-size: 19px; left: calc(14px + var(--l)); } .stats svg { width: 21px; } .stats .kills { gap: 5px; }
-  .feed { top: calc(var(--res-h) + 136px); width: 236px; height: 60px; font-size: 11.5px; } .line { height: 20px; } .line svg { width: 13px; } .line:nth-last-child(n + 4) { display: none; }
-  .combo { top: calc(var(--res-h) + 84px); right: calc(17px + var(--r)); width: 110px; } .c-row b { font-size: 36px; margin-right: 4px; } .c-row span { font-size: 16px; } .c-word { font-size: 17px; height: 20px; } .c-bar { width: 100px; height: 8px; }
+  /* The middle of the screen is where the fight is: everything here hugs the top edge or the
+     right-hand button column. One compact band under the reserved corner: what to buy on the
+     first row, the goal with its bar beside it on the second. Ends about 60 px under --res-h. */
+  .objective { top: calc(var(--res-h) + 4px); width: calc(100vw - 24px); min-width: 0; flex-flow: row wrap; justify-content: center; align-items: center; gap: 3px 8px; }
+  .o-text { font-size: 16px; }
+  .o-shield { font-size: 12px; padding: 0 9px 1px; }
+  .o-next { flex: 0 0 100%; gap: 5px; } .o-next div { width: 196px; height: 15px; border-width: 2px; border-radius: 7px; } .o-next span { font-size: 11px; line-height: 15px; } .o-next b { font-size: 9.5px; height: 15px; line-height: 15px; padding: 0 5px; border-radius: 7px; }
+  .o-bar { flex: none; width: 116px; height: 14px; margin-right: 20px; border-width: 2px; border-radius: 7px; } .o-bar span { font-size: 11px; line-height: 14px; } .o-bar em { width: 26px; height: 26px; right: -20px; border-width: 2px; } .o-bar em svg { width: 17px; }
+  /* Counters in the right-hand column, under the Daily button and right of the chat area. */
+  .stats { top: calc(164px + var(--t)); left: auto; right: calc(12px + var(--r)); font-size: 15px; display: flex; gap: 10px; align-items: center; } .stats svg { width: 17px; } .stats .kills { gap: 4px; }
+  /* Two short lines under the goal band; long names are cut, never the line. */
+  .feed { top: calc(var(--res-h) + 52px); left: calc(10px + var(--l)); width: min(300px, calc(100vw - 20px)); height: 34px; font-size: 11px; }
+  .line { height: 17px; gap: 4px; } .line svg { width: 12px; } .line span { overflow: hidden; text-overflow: ellipsis; max-width: 46%; } .line:nth-last-child(n + 3) { display: none; }
+  .hud:has(.o-shield.on) .feed { top: calc(var(--res-h) + 72px); }
+  .combo { top: calc(var(--res-h) + 52px); right: calc(14px + var(--r)); width: 110px; } .c-row b { font-size: 36px; margin-right: 4px; } .c-row span { font-size: 16px; } .c-word { font-size: 17px; height: 20px; } .c-bar { width: 100px; height: 8px; }
   .announce { bottom: calc(278px + var(--b)); width: 96vw; height: 58px; } .announce b { font-size: 31px; } .announce span { font-size: 17px; }
   .callout { bottom: calc(256px + var(--b)); width: 96vw; font-size: 15px; height: 20px; }
   .prompt { bottom: calc(80px + var(--b)); }
@@ -227,11 +234,21 @@
   .streak { left: calc(12px + var(--l)); bottom: calc(20px + var(--b)); font-size: 12px; } .streak b { font-size: 24px; margin-right: 4px; }
   /* With touch controls the health row sits above the thumbs. */
   .touch-ui .bottom { bottom: calc(146px + var(--b)); left: calc(12px + var(--l)); translate: none; }
+  /* Stops short of the attack button (88 px at the right edge) on 360 px phones. */
+  .touch-ui .h-bar { width: min(190px, calc(100vw - 188px - var(--l) - var(--r))); }
   .touch-ui .status { bottom: calc(262px + var(--b)); }
   .touch-ui .streak { bottom: calc(206px + var(--b)); }
   .touch-ui .announce { bottom: calc(328px + var(--b)); }
   .touch-ui .callout { bottom: calc(304px + var(--b)); }
   .touch-btn.interact { bottom: calc(var(--safe-b) + var(--pad) + var(--cl) + 52px); }
+}
+/* Narrow phones: the chat area leaves about 100 px on the right, so the counters stack and the
+   goal band starts a little lower. */
+@media (max-width: 380px) {
+  .stats { top: calc(160px + var(--t)); flex-direction: column; align-items: flex-end; gap: 0; font-size: 14px; } .stats svg { width: 15px; }
+  .objective { top: calc(var(--res-h) + 14px); }
+  .feed, .combo { top: calc(var(--res-h) + 62px); }
+  .hud:has(.o-shield.on) .feed { top: calc(var(--res-h) + 82px); }
 }
 /* Clear of a two-line objective on upright phones. */
 @media (max-width: 560px) { .title { top: 31%; } }
@@ -250,8 +267,9 @@
     --act: calc(var(--r) + var(--pad) + var(--cl) + 8px); /* left of the jump cluster */
     --mid-r: calc(var(--act) + var(--atk) + 10px);
     --under: calc(var(--t) + var(--pad) + 50px); /* under the top buttons */
-    --strip-l: min(calc(var(--res-w) + 8px), calc(100vw - 350px));
-    --strip-r: calc(var(--r) + var(--pad) + 162px);
+    /* Top strip between the toolbar and the top-right row (Daily, gear, day, respawn); at least 230 px wide. */
+    --strip-r: calc(var(--r) + var(--pad) + 216px);
+    --strip-l: min(calc(var(--res-w) + 8px), calc(100vw - var(--strip-r) - 230px));
   }
   /* Beside the jump cluster rather than on top of it, where it ran into the top buttons. */
   .touch-ui .touch-btn.attack { width: var(--atk); height: var(--atk); right: var(--act); bottom: calc(var(--b) + var(--pad)); }
@@ -270,8 +288,10 @@
   .touch-ui .stats { left: auto; right: calc(var(--r) + var(--pad)); top: var(--under); font-size: 14px; gap: 10px; } .touch-ui .stats svg { width: 15px; }
   .touch-ui .feed { left: auto; right: calc(var(--r) + var(--pad)); top: calc(var(--under) + 18px); width: 220px; height: 30px; font-size: 10.5px; }
   .touch-ui .line { height: 15px; justify-content: flex-end; }
-  /* On the right edge, between the feed and the camera button. */
-  .touch-ui .daily-btn { top: calc(var(--under) + 54px); right: calc(var(--r) + var(--pad)); }
+  .touch-ui .line span { overflow: hidden; text-overflow: ellipsis; max-width: 46%; }
+  /* In the top row, left of the settings button. Under the feed it landed on the CAM button,
+     whose top is only about 135 px down when the browser bars show. */
+  .touch-ui .daily-btn { top: calc(var(--t) + var(--pad)); right: calc(var(--r) + var(--pad) + 162px); width: 44px; height: 44px; }
   .touch-ui .streak { left: auto; translate: none; right: calc(var(--r) + var(--pad) + 140px); bottom: auto; top: calc(var(--under) - 2px); font-size: 10px; } .touch-ui .streak b { font-size: 17px; }
   .touch-ui .combo { top: calc(var(--under) + 52px); right: calc(var(--r) + var(--pad) + var(--jump) + 8px); width: 200px; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
   .touch-ui .c-row { grid-area: 1 / 2; } .touch-ui .c-row b { font-size: 22px; margin-right: 3px; } .touch-ui .c-row span { font-size: 13px; }

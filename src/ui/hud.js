@@ -85,6 +85,7 @@ export class Hud {
 
   // Boxity draws its toolbar and chat over the top-left corner; keep every zone clear of them.
   reserve(areas) {
+    this.reserved = areas
     let right = 0
     let bottom = 0
     let bar = 0
@@ -358,6 +359,28 @@ export class Hud {
     if (this.prompt.classList.contains('on') && !document.body.classList.contains('touch-ui')) els.push(this.prompt)
     this.zones.length = 0
     for (const e of els) this.zones.push(e.getBoundingClientRect())
+  }
+
+  // Layout check for development: which lasting HUD pieces, touch buttons and Bloxity's reserved
+  // corner cover each other right now. Brief pop-ups (announce, callout, combo, title) may cross
+  // the middle and are left out. `__game.hud.overlaps()` in the console; with ?debug or in dev it
+  // also runs after every resize and warns. See "HUD layout" in CLAUDE.md.
+  overlaps() {
+    const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'
+    const boxes = []
+    const add = (name, e) => shown(e) && boxes.push([name, e.getBoundingClientRect()])
+    for (const [name, e] of [['cash', this.cashText], ['goal', this.oText], ['goal bar', this.oBar], ['shield', this.oShield], ['next', this.oNext], ['counters', this.stats], ['health', this.bottom], ['settings', this.gear]]) add(name, e)
+    if (this.dailyButton) add('daily', this.dailyButton)
+    this.lines.forEach((l, i) => add(`feed ${i}`, l.el))
+    for (const e of document.querySelectorAll('.touch-root .touch-btn')) add(`button ${e.textContent.trim() || e.className.replace('touch-btn', '').trim()}`, e)
+    const reserved = (this.reserved ?? []).map((a) => [`Bloxity ${a.id}`, { left: a.left, top: a.top, right: a.left + a.width, bottom: a.top + a.height }])
+    const hit = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
+    const found = []
+    boxes.forEach(([a, r], i) => {
+      for (const [b, q] of boxes.slice(i + 1)) if (!(a.startsWith('button') && b.startsWith('button')) && hit(r, q)) found.push(`${a} x ${b}`)
+      if (!a.startsWith('button')) for (const [b, q] of reserved) if (hit(r, q)) found.push(`${a} x ${b}`)
+    })
+    return found
   }
 
   // --- Settings ---------------------------------------------------------------------------------
