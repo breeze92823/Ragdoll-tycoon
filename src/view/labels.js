@@ -1,7 +1,7 @@
 // World-space text, health bars, speech bubbles and damage numbers in a single draw call.
 // All strings are painted into one atlas up front, so nothing is uploaded during play.
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from 'three'
-import { BASE_LEVELS, CLONE_TYPES, FONT, GOLDEN, MUTATIONS, TEAMS } from '../config.js'
+import { BASE_LEVELS, CLONE_TYPES, DAILY, FONT, GOLDEN, MUTATIONS, TEAMS } from '../config.js'
 import { clamp, damp } from '../core/math.js'
 import { Quads } from './quads.js'
 
@@ -149,6 +149,8 @@ export class Labels {
     a.text('blocked', 'SAFE', { size: 30, color: '#ffe27a', italic: true })
     a.text('golden', 'GOLDEN BRAWLER', { color: '#ffd23a' })
     a.text('goldenPay', `$${GOLDEN.reward}`, { color: '#6dff74' })
+    a.text('chest', 'DAILY CHEST', { color: '#ffd23a' })
+    DAILY.chest.forEach((v, i) => a.text(`chest${i}`, `$${v.toLocaleString('en-US')}`, { color: '#6dff74' }))
     a.slot('crown', ROW, (g) => {
       g.beginPath()
       for (const [x, y] of [[8, 42], [4, 14], [16, 25], [26, 7], [36, 25], [48, 14], [44, 42]]) g.lineTo(x, y)

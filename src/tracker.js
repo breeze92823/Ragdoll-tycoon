@@ -57,7 +57,11 @@ export class Tracker {
         this.count(e.flag ? 'Combat:Kills' : 'Combat:CloneKills')
       } else if (e.type === 'goal') this.earn('goal', e.v)
       else if (e.type === 'bonus') this.earn(e.text, e.v) // bounty, golden
-      else if (e.type === 'death' && e.a === sim.player) this.count('Combat:Deaths')
+      else if (e.type === 'chest') this.earn('daily_chest', e.v)
+      else if (e.type === 'quest') {
+        this.earn('daily_quest', e.v)
+        this.count(`Daily:Quest:${e.text}`)
+      } else if (e.type === 'death' && e.a === sim.player) this.count('Combat:Deaths')
     }
   }
 

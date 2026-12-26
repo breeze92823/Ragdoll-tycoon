@@ -1,8 +1,9 @@
 // Draws the simulation: character bodies, labels, bars, decals, and the reaction to events.
 import { Color, Matrix4, Vector3 } from 'three'
-import { BASE_LEVELS, BOUNTY, CLONE_TYPES, COARSE_POINTER, GOLDEN, LIFE, LIVES, MUTATIONS, SHIELD, SIM, TEAMS, TRAINING, WEAPONS, WORLD } from '../config.js'
+import { BASE_LEVELS, BOUNTY, CLONE_TYPES, COARSE_POINTER, DAILY, GOLDEN, LIFE, LIVES, MUTATIONS, SHIELD, SIM, TEAMS, TRAINING, WEAPONS, WORLD } from '../config.js'
 import { cloneName, guidePoint, levelOf, nearBoard, SLOTS, statsOf, trainingOf, usedCapacity } from '../sim/base.js'
-import { isGolden } from '../sim/rewards.js'
+import { questSize } from '../sim/daily.js'
+import { goalText, isGolden } from '../sim/rewards.js'
 import { BASES, worldX, worldZ } from '../sim/layout.js'
 import { ACT } from '../sim/fighter.js'
 import { angleDiff, clamp, damp } from '../core/math.js'
@@ -85,6 +86,7 @@ export class Stage {
     this.padLabel = L.item({ ...own(WORLD.pad.u, WORLD.pad.v), y: 1.55, lines: [['machine', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
     this.brewPadLabel = L.item({ ...own(WORLD.cauldron.padU, WORLD.cauldron.padV), y: 1.55, lines: [['cauldron', 1], ['free', 0.92]], px: 30, max: 60, priority: 8 })
     this.goldenLabel = L.item({ lines: [['golden', 1], ['goldenPay', 0.95]], px: 27, max: 100, priority: 7, show: false })
+    this.chestLabel = L.item({ ...own(WORLD.chest.u, WORLD.chest.v), y: 2, lines: [['chest', 1], ['chest0', 0.95]], px: 27, max: 40, priority: 7, show: false })
     this.brewLabel = L.item({ ...own(WORLD.cauldron.u, WORLD.cauldron.v), y: 3.6, lines: [['cauldron', 1]], px: 24, max: 26, priority: 4 })
     // Per machine: its clone type, progress or ARMY FULL, and the room it takes. The first one also
     // shows the capacity of the whole base.
@@ -373,6 +375,25 @@ export class Stage {
         A.dip(0.3, 1.5)
         P.sparkle(x, 1.4, z, 26, 1, 0.8, 0.25, 1.8)
         break
+      case 'quest':
+        if (e.text === 'all') hud.announce('ALL DAILY QUESTS DONE!', 'gold', `<em>+$${e.v.toLocaleString('en-US')}</em>`, 2.4)
+        else hud.announce('DAILY QUEST DONE!', 'gold', `${goalText({ kind: e.text, n: questSize(e.text) })} <em>+$${e.v.toLocaleString('en-US')}</em>`, 2.2)
+        this.notes.burst(x, 2, z, e.v, true)
+        A.play('fanfare')
+        A.dip(0.3, 1.5)
+        break
+      case 'chest': {
+        const cx = worldX(BASES[0], WORLD.chest.u, WORLD.chest.v)
+        const cz = worldZ(BASES[0], WORLD.chest.u, WORLD.chest.v)
+        hud.announce('DAILY CHEST!', 'gold', `<em>+$${e.v.toLocaleString('en-US')}</em>`, 2.2)
+        this.notes.burst(cx, 1.3, cz, e.v, true)
+        P.sparkle(cx, 1.4, cz, 34, 1, 0.8, 0.25, 1.8)
+        P.ring(cx, 0.1, cz, 6, 1, 0.8, 0.25, 0.7)
+        A.play('fanfare')
+        A.dip(0.3, 1.5)
+        rig.shake(0.1)
+        break
+      }
       case 'golden':
         this.reset(a) // it has just grown
         P.ring(x, 0.1, z, 8, 1, 0.8, 0.25, 0.8)
@@ -742,6 +763,23 @@ export class Stage {
       }
     }
   }
+  // The own chest while today's reward waits in it.
+  chestGlow() {
+    const d = this.sim.director.daily
+    this.chestLabel.show = !!d?.ready
+    if (!d?.ready) return
+    this.chestLabel.lines[1][0] = CHEST_PAY[d.chest]
+    const { x, z } = this.chestLabel
+    const q = this.particles.quads
+    const a = 0.5 + 0.5 * Math.sin(this.time * 3)
+    q.add(x, 0.045, z, 6, 6, SPRITE.GLOW, 1, 0.78, 0.15, 0.8 + 0.2 * a, 0, 1, 0.15)
+    for (let i = 0; i < 3; i++) {
+      const k = (this.time * 0.5 + i / 3) % 1
+      q.add(x, 0.05, z, 2.4 + k * 3.2, 2.4 + k * 3.2, SPRITE.RING, 1, 0.8, 0.2, 1 - k, 0, 1, 0.4)
+    }
+    q.add(x, 1, z, 4 + 0.4 * a, 4 + 0.4 * a, SPRITE.GLOW, 1, 0.72, 0.15, 0.55 + 0.2 * a, 0, 0, 0.6)
+    if (Math.random() < 0.25) this.particles.spawn(SPRITE.SPARK, x + (Math.random() - 0.5) * 1.8, 1, z + (Math.random() - 0.5) * 1.4, 0, 1.3, 0, 0.24, 0.9, 1, 0.82, 0.3, { add: 0.8, spin: 3 })
+  }
   // The pad the player should step on now, or null.
   get pad() {
     const { stage } = this.sim.director
@@ -778,6 +816,7 @@ export class Stage {
     }
     for (const c of this.ragdolls.corpses) if (c.active && !this.shadows) q.add(c.out[0], 0.034, c.out[2], 1.5, 1.5, SPRITE.BLOB, 0, 0.05, 0.02, 0.3 * (c.fade ?? 1), 0, 1, 0)
     this.basePads()
+    this.chestGlow()
     if (this.pad) {
       const [x, z] = this.pad
       for (let i = 0; i < 3; i++) {
@@ -905,6 +944,7 @@ const HELPING = { grounded: true, vx: 0, vz: 0, vy: 0, stats: statsOf('clone', '
 const STILL = { grounded: true, vx: 0, vz: 0, vy: 0 }
 const CAP = Object.fromEntries(BASE_LEVELS.map(({ capacity: c }) => [c, Array.from({ length: c + 1 }, (_, i) => `cap${i}/${c}`)]))
 const TYPE_LABEL = Object.fromEntries(['', ...Object.keys(CLONE_TYPES)].map((k) => [k, `type-${k}`]))
+const CHEST_PAY = DAILY.chest.map((_, i) => `chest${i}`)
 const STARS = ['', 'star1', 'star2']
 const USES = ['uses0', 'uses1', 'uses2', 'uses3']
 const HELPER = { ...statsOf('clone', 'clone'), type: STIRRER }

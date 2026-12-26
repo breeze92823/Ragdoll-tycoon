@@ -167,6 +167,7 @@ export class Ragdolls {
     c.kit = f.stats // its type, mutation and build; the body itself is simulated at normal size
     c.wx = f.wx || 0
     c.still = 0
+    c.calm = 0 // s its torso has lain still
     c.thud = 0
     c.doll = null
     c.now.set(parts.subarray(o, o + N))
@@ -405,8 +406,11 @@ export class Ragdolls {
       const vy = d.bodies[0].linvel().y
       if (c.thud < -2.5 && vy > c.thud + 2 && c.now[1] < 0.8) this.onThud?.(c.now[0], 0.2, c.now[2], clamp(-c.thud / 9, 0.3, 1))
       c.thud = vy
-      // Damp out the last jitter, then let it sleep.
-      if (energy < 2.2) {
+      // Damp out the last jitter, then let it sleep. An elbow can bounce on its joint limit for good, so
+      // a torso that has lain still for a while is enough.
+      const tv = d.bodies[PART.TORSO].linvel()
+      c.calm = Math.hypot(tv.x, tv.y, tv.z) < 0.3 ? c.calm + STEP : 0
+      if (energy < 2.2 || c.calm > 0.5) {
         c.still += STEP
         if (c.still > 0.35)
           for (const b of d.bodies) {
@@ -415,7 +419,10 @@ export class Ragdolls {
             b.setLinvel(vec(v.x * 0.8, v.y, v.z * 0.8), false)
             b.setAngvel(vec(w.x * 0.8, w.y * 0.8, w.z * 0.8), false)
           }
-        if (c.still > 0.9) for (const b of d.bodies) b.sleep()
+        if (c.still > 0.9) {
+          for (const b of d.bodies) b.sleep()
+          c.calm = 0 // whatever wakes it moves it freely again
+        }
       } else c.still = 0
     }
   }

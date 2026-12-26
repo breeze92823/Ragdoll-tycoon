@@ -12,6 +12,7 @@ import { Sim } from './sim/sim.js'
 import { NetGame } from './net/netgame.js'
 import { avatarJson, walkId } from './net/identity.js'
 import { Hud } from './ui/hud.js'
+import { DailyMenu } from './ui/daily.js'
 import { TeamMenu } from './ui/team.js'
 import { inputState, install as installInput, onKey } from './input.js'
 import { isFirstPerson, onModeChanged, toggleMode } from './modes.js'
@@ -51,6 +52,7 @@ let paused = false
 let adBreak = false
 let platform = null
 let team = null
+let daily = null
 let lost = false
 
 const hud = new Hud(settings, {
@@ -75,11 +77,12 @@ const hud = new Hud(settings, {
     audio.play('ui')
   },
 })
-// Esc closes the Team menu first.
-installInput(() => (team?.on ? team.close() : bloxity.sdk() ? bloxity.showMenu() : hud.toggleSettings()), canvas)
+// Esc closes the Team menu or the Daily list first.
+installInput(() => (team?.on ? team.close() : daily?.on ? daily.close() : bloxity.sdk() ? bloxity.showMenu() : hud.toggleSettings()), canvas)
 onKey('KeyV', toggleMode)
 onKey('KeyN', () => stage.world.toggleNight())
 onKey('KeyR', () => goHome())
+onKey('KeyQ', () => !paused && !adBreak && !team?.on && daily?.toggle())
 installTouch({ mode: toggleMode, day: () => stage.world.toggleNight(), respawn: () => goHome() })
 hud.touchButton = installActions(canvas)
 
@@ -239,6 +242,7 @@ function drivePlayer() {
   if (actions.interact) {
     if (prompt.type === 'kick') it.kick = true
     else if (prompt.type === 'evolve') evolveBase()
+    else if (prompt.type === 'chest') net.openChest()
     else if (prompt.type === 'team') team.open(base.teamPadAt(sim, sim.player))
     else if (prompt.type.startsWith('gate')) net.online ? net.useGate() : sim.useGate(sim.player)
   }
@@ -269,7 +273,22 @@ team = new TeamMenu(hud.root, {
   },
   sound: (name) => audio.play(name, { vary: 0 }),
 })
+daily = new DailyMenu(hud.root, {
+  sim,
+  onOpen(open) {
+    actions.enabled = !open && !paused
+    releaseActions()
+    if (open) document.exitPointerLock?.()
+    audio.play('ui')
+  },
+})
+hud.dailyButton = daily.button
 hud.warmMenu = async (next) => {
+  daily.button.classList.add('on', 'chest')
+  daily.wrap.classList.add('on')
+  await next()
+  daily.wrap.classList.remove('on')
+  daily.button.classList.remove('on', 'chest')
   team.wrap.classList.add('on')
   team.on = true
   team.update()
@@ -281,11 +300,15 @@ let onPad = -1
 function watchPads() {
   const p = sim.player
   const pad = base.teamPadAt(sim, p)
-  if (team.on && (p.state >= LIFE.DOWNED || paused || adBreak)) team.close()
+  if (p.state >= LIFE.DOWNED || paused || adBreak) {
+    team.close()
+    daily.close()
+  }
   // Not in the middle of a fight; E still works there.
-  if (pad >= 0 && pad !== onPad && p.hurtT > 1.5 && !paused && !adBreak) team.open(pad)
+  if (pad >= 0 && pad !== onPad && p.hurtT > 1.5 && !paused && !adBreak && !daily.on) team.open(pad)
   onPad = pad
   team.update()
+  daily.update()
 }
 
 // --- The Base Evolution board: E, or a click or tap on its button ------------------------
@@ -417,8 +440,8 @@ function frame(now) {
   // A shared room does not pause: the menu only stops this player's input.
   const frozen = (paused || adBreak) && !net.online
   watchPads()
-  if (!paused && !adBreak && !team.on) drivePlayer()
-  else if (net.online || team.on) {
+  if (!paused && !adBreak && !team.on && !daily.on) drivePlayer()
+  else if (net.online || team.on || daily.on) {
     const it = sim.player.intent
     it.mx = it.mz = 0
     it.reviveId = -1

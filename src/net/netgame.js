@@ -28,6 +28,7 @@ class NetDirector {
     this.multi = 0
     this.goal = 0
     this.goalKills = 0
+    this.daily = null // { quests, chest, ready, member } once the first steps are done
   }
   update() {}
   onDeath() {}
@@ -35,6 +36,7 @@ class NetDirector {
     this.stage = me.stage
     this.goal = me.goal
     this.goalKills = me.goalKills
+    this.daily = me.daily ?? null
     this.tutorialDone = ![STAGE.PAD, STAGE.BUILD, STAGE.CLONE].includes(me.stage)
     this.sim.teams[0].owned = me.owned
     describe(this.objective, me.stage, me.goal, me.goalKills, this.sim.player.weapon)
@@ -254,7 +256,9 @@ export class NetGame {
     while (queue.length && (queue[0].time <= t || !this.current || queue.length > 6)) this.apply(queue.shift(), !stale)
     this.blend(t, dt)
     if (this.teamsMsg) this.applyTeams()
-    for (let i = this.privs.length - 1; i >= 0; i--) if ((this.privs[i].due -= dt) <= 0) this.emitPriv(this.privs.splice(i, 1)[0].e)
+    // In the order the server sent them.
+    for (const p of this.privs) p.due -= dt
+    while (this.privs.length && this.privs[0].due <= 0) this.emitPriv(this.privs.shift().e)
 
     this.acc = Math.min(this.acc + dt, SIM.step * SIM.maxSteps)
     while (this.acc >= SIM.step) {
@@ -471,6 +475,7 @@ export class NetGame {
     else if (e.type === 'shield') sim.emit('shieldEnd', me, null, me.x, 1, me.z, 0, 0, 0, false, e.text)
     else if (e.type === 'weapon' && WEAPONS[e.text]) sim.emit('weapon', me, null, e.x, 1, e.z, 0, 0, 0, false, e.text)
     else if (e.type === 'bonus') sim.emit('bonus', me, null, e.x, 1, e.z, 0, 0, e.v, false, e.text)
+    else if (e.type === 'quest' || e.type === 'chest') sim.emit(e.type, me, null, me.x, 1, me.z, 0, 0, e.v, false, e.text ?? '')
     else if (e.type === 'goal') sim.emit('goal', me, null, e.x, 1, e.z, 0, 0, e.v ?? ECONOMY.heroKill)
   }
 
@@ -561,6 +566,9 @@ export class NetGame {
     const no = checkBuy(this.sim, 0, type)
     if (!no) this.room?.send('buy', type)
     return no
+  }
+  openChest() {
+    this.room?.send('chest')
   }
   train(type) {
     const no = checkTrain(this.sim, 0, type)

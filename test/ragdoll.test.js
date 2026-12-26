@@ -11,6 +11,7 @@ import { Ragdolls } from '../src/view/ragdolls.js'
 const N = PARTS * STRIDE
 await Ragdolls.load()
 const setup = () => {
+  Math.random = makeRng(1) // the spin of a thrown body: the same throws on every run
   const sim = new Sim({ seed: 2, save: { tutorialDone: true } })
   sim.ai.populate = () => {}
   const rag = new Ragdolls(sim, 8)

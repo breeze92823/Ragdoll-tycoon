@@ -236,7 +236,7 @@ export class Hud {
 
   updatePrompt(sim, prompt) {
     const type = prompt.type
-    const text = { revive: ['Your Clone', 'Hold to Revive'], kick: ['Downed enemy', 'Kick'], gateOpen: ['Base Gate', 'Open Gate'], gateClose: ['Base Gate', 'Close Gate'], evolve: ['Base Evolution', 'Evolve your base'], team: ['Clone Machine', 'Open Team'] }[type]
+    const text = { revive: ['Your Clone', 'Hold to Revive'], kick: ['Downed enemy', 'Kick'], gateOpen: ['Base Gate', 'Open Gate'], gateClose: ['Base Gate', 'Close Gate'], evolve: ['Base Evolution', 'Evolve your base'], team: ['Clone Machine', 'Open Team'], chest: ['Daily Chest', 'Open'] }[type]
     this.set('prompt', type, () => {
       this.prompt.classList.toggle('on', !!text)
       const b = this.touchButton
@@ -244,7 +244,7 @@ export class Hud {
       if (!text) return
       this.prompt.querySelector('small').textContent = text[0]
       this.prompt.querySelector('.p-text span').textContent = text[1]
-      if (b) b.firstChild.textContent = { revive: 'HOLD: REVIVE', kick: 'KICK', gateOpen: 'OPEN GATE', gateClose: 'CLOSE GATE', evolve: 'EVOLVE', team: 'TEAM' }[type]
+      if (b) b.firstChild.textContent = { revive: 'HOLD: REVIVE', kick: 'KICK', gateOpen: 'OPEN GATE', gateClose: 'CLOSE GATE', evolve: 'EVOLVE', team: 'TEAM', chest: 'OPEN CHEST' }[type]
     })
     const f = type === 'revive' ? Math.round(sim.fighters[prompt.id].reviveP * 50) / 50 : 0
     this.set('pring', f, (v) => {
@@ -348,6 +348,7 @@ export class Hud {
   measure() {
     this.zoneT = 0.4
     const els = [this.cash, this.objective, this.gear]
+    if (this.dailyButton?.classList.contains('on')) els.push(this.dailyButton)
     if (this.root.classList.contains('started')) els.push(this.stats)
     if (this.lines.length) els.push(this.feed)
     if (this.combos.t > 0) els.push(this.combo)
