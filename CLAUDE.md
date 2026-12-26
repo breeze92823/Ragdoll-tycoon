@@ -54,4 +54,4 @@ Players on phones reported the goal, "READY TO BUY", counters and kill feed cove
 - Known exception: on landscape phones narrower than about 700 px, with no SDK (dev mode), Bloxity's estimated 330 px toolbar leaves no room, so the goal strip crosses it. The real toolbar is narrower.
 
 ## Deploy
-`.github/workflows/deploy.yml` uploads `dist/` to Bloxity Hosting (main = prod, dev = dev channel). `GAME_SLUG` in `config.js` must match the slug registered on bloxity.io. The git remote still points at another game's repository: change it before pushing.
+`.github/workflows/deploy.yml` uploads `dist/` to Bloxity Hosting (main = prod, dev = dev channel). `GAME_SLUG` in `config.js` must match the slug registered on bloxity.io.
