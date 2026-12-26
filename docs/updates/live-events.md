@@ -9,10 +9,12 @@ Shared rules are in the [overview](00-overview.md). All pay is in [economy](econ
 
 Every room and solo game runs one short event every 10 minutes. A one-line message comes 30 s before. Events never stop normal play, and nobody is moved or forced to join.
 
+**Every event is optional.** It happens at a marked place or needs a pick-up. A player who ignores it keeps their own weapon, clones, movement and normal fights.
+
 | From release | Order |
 |---|---|
-| 1B | Golden Rush, Giant Clones, Hammer Time, Big Bonk |
-| 2A | Siege Hour, then one of the four above, and so on |
+| 1C | Golden Rush, Giant Clones, Hammer Time, Big Bonk |
+| 2C | Siege Hour, then one of the four above, and so on |
 | 5B | Siege Hour, Ragdoll King, one of the four above |
 
 - A room's first event starts after 4 minutes, so short visits also see one.
@@ -21,19 +23,22 @@ Every room and solo game runs one short event every 10 minutes. A one-line messa
 
 ## 2. The events
 
-| Event | Length | What happens | Extra pay |
+| Event | Length | What happens, for those who join | Extra pay |
 |---|---|---|---|
 | Golden Rush | 90 s | Up to 5 Brawlers are replaced by Golden Brawlers | $500 each, as today |
-| Giant Clones | 2 min | Clones that step out are Giants | None |
-| Hammer Time | 2 min | Every hero holds a War Hammer; own weapons return afterwards | None |
-| Big Bonk | 2 min | Hits throw enemies twice as far and ragdolls fall slowly | None |
+| Giant Clones | 2 min | Six giant mushrooms grow on the battlefield. Whoever picks one up gets a Giant as their next clone | None |
+| Hammer Time | 2 min | Six War Hammers lie on the battlefield. Picking one up lends it until the event ends | None |
+| Big Bonk | 2 min | A painted ring, 8 m wide, appears in the map centre. Inside it, hits throw enemies twice as far and ragdolls fall slowly | None |
 | Siege Hour | 2 min | See below | $100 a hit, at most $1,000 |
 
-- Big Bonk changes knockback and ragdolls only. **Player movement, jumping and camera never change.**
+- Pick-ups need E or the touch button, so nobody takes one by accident. One per player per event; bots take at most two in total and wait 10 s so players come first.
+- A borrowed hammer goes into the active slot. The own weapon returns when the event ends, on death, on leaving, or when the player swaps. It can't be picked up during a weapon trial.
+- A mushroom not used within 3 minutes is lost. It never changes a clone that is already out.
+- Big Bonk works only when both fighters are inside the ring. It changes knockback and ragdolls only. **Player movement, jumping and camera never change.**
 - Giant Clones doesn't count for the "mutant" goal, so the goal keeps its value.
 - Kills count for goals, quests and the Battle Track as usual.
 
-## 3. Siege Hour (release 2A)
+## 3. Siege Hour (release 2C)
 
 A neutral catapult drops into the map centre. It gives new players the best toy in the game long before they can buy one.
 
@@ -42,20 +47,21 @@ A neutral catapult drops into the map centre. It gives new players the best toy 
 - Reload 6 s, range 14 to 30 m, damage 45 in the centre and 20 at the edge.
 - The holder can be hit while operating. Dying, or moving 3 m away, frees the catapult.
 - Rocks can't land in bases, and everyone sees the landing circle for 2.2 s.
+- This is the one event that can reach players who didn't join. The message therefore says "Rocks on the battlefield", every base stays safe, and rocks can't land within 6 m of a gate.
 - Newcomer Shield and respawn protection block it. All teams take full damage, since anyone can use it.
 - It breaks apart when the event ends.
 - Bots try to capture it, but wait 15 s so players come first.
 
 Phase 3 reuses its rock, landing circle and controls, so this work is only done once.
 
-## 4. Weekly quests (release 1B)
+## 4. Weekly quests (release 1C)
 
 - Three quests each Monday, UTC: one for fighting, one for the army and one for events.
-- Examples: 400 hero kills; 150 clone kills; take part in 6 events.
+- Examples: 400 hero kills; 150 clone kills; take part in 6 events. The event quest can be swapped once for a fighting quest, so events stay optional.
 - Reward for the set: 5x quest pay and one item for the collection book.
 - Sized for about 3 sessions a week. Missing a week costs nothing.
 
-## 5. Collection book (release 1B, grows with each phase)
+## 5. Collection book (release 1C, grows with each phase)
 
 One page each for mutants, weapons and mastery looks, kill effects, castle items, and badges.
 
@@ -90,7 +96,8 @@ If fewer than 30% take part in an event, change or remove it.
 ## Done when
 
 - [ ] Events run in rooms and solo, and the next one is the same for everyone in a room.
-- [ ] Hammer Time always gives back the right weapons, also after death, rejoining or leaving.
+- [ ] A player who ignores an event keeps their own weapon and clones, and outside the marked place every hit works as usual.
+- [ ] Hammer Time always gives back the right weapon, also after death, swapping, rejoining or leaving.
 - [ ] No Siege Hour rock lands in a base.
 - [ ] Turning an event off works without a release.
 - [ ] Each event's first use causes no freeze.

@@ -20,6 +20,8 @@ import { bindMap } from './physics.js'
 import { mirrorPlayer } from './player.js'
 import { installTouch } from './touch.js'
 import { Tracker } from './tracker.js'
+import { setFeatureErrorReporter } from './sim/switches.js'
+import { joinedUpToDate, showUpdate } from './ui/update.js'
 import { actions, installActions, releaseActions } from './ui/actions.js'
 import { Arrows } from './view/arrows.js'
 import { Ragdolls } from './view/ragdolls.js'
@@ -140,6 +142,7 @@ const net = new NetGame(sim, {
     if (m.refused === 'cash') tracker.count('Shop:NoCash:Server')
   },
   onWelcome(m) {
+    joinedUpToDate()
     tracker.rebase()
     platform.item({ progress: m.videoProgress })
     Object.assign(settings, m.settings)
@@ -147,10 +150,12 @@ const net = new NetGame(sim, {
     hud.syncSettings()
   },
   onWiped: () => location.reload(),
+  onOutdated: () => tracker.count(showUpdate() === 'reload' ? 'Net:Outdated' : 'Net:OutdatedAgain'),
   reset() {
     for (const s of stage.show) s.uid = -1
   },
 })
+setFeatureErrorReporter((name, err) => analytics.error('error', `feature ${name}: ${err?.stack ?? err}`))
 function applyRoster(roster) {
   platform?.roster(roster)
   stage.remotes.setRoster(roster)

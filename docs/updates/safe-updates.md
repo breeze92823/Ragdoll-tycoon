@@ -16,7 +16,7 @@ Don't change these in any update:
 - Names and meanings of existing save fields.
 - The order of existing weapons, clones and base levels in their lists. New ones go after the last one, because the network uses their position.
 
-A bug fix to something locked is allowed, but in its own release, never mixed with new features.
+A bug fix to something locked is allowed, but in its own release, never mixed with new features. The one exception is the ragdoll settling fix, already committed with 0A: it changes only how thrown bodies come to rest.
 
 ## 2. How to add
 
@@ -25,6 +25,7 @@ A bug fix to something locked is allowed, but in its own release, never mixed wi
 3. **Switched off never means lost.** Hide the feature, but keep what players own in their save. Give equipped weapons a stand-in: the Longsword or Katana they own.
 4. **A new feature that fails must not stop the game.** Its menu or effect is skipped and the error is reported.
 5. **One theme per release,** so a problem has one likely cause.
+6. **Events are optional.** They never change a player's weapon, clones or fights unless that player joins in.
 
 Needed switches: weapon trial, mastery, offline cash, events (one each), ranged weapons, orders, horn, siege weapons, elite clones, barrels, bot raids, player raids, rebirth and the King.
 
@@ -66,15 +67,22 @@ These can't be avoided. Each one gets its own test and is watched after release.
 
 | Release | Existing thing | Change | How to keep it safe |
 |---|---|---|---|
-| 0B, 1A | Saving | New fields | Old-save tests below |
+| 0A | Ragdolls | A thrown body settles once its torso has been still for half a second | Looks only. Its test now uses the same throws every run; no limit was loosened |
+| 0B | Joining a room | Version check | Old-tab test below |
+| 0C | Respawn and bot heroes | Comeback help: more health, bots look elsewhere for 10 s | Switch; ends with the next hero kill |
+| 0C, 1A | Saving | New fields | Old-save tests below |
 | 1A | 10-kill goal | Checks if the katana is owned, not held | Same result for anyone with one weapon |
 | 1B | Server attack check | 0.12 s to 0.08 s | Only for Dual Blades; others keep 0.12 s |
 | 1B, 2A | Bots | Use new weapons | Switch; at Camp level bots never change |
+| 1C | Brawlers | Up to 5 become Golden Brawlers during Golden Rush | Switch; same Golden Brawler as today |
+| 1C | Knockback | Doubled inside the Big Bonk ring | Switch; only when both fighters are inside |
+| 2C | Battlefield | Siege Hour rocks can hit anyone outside a base | Switch; 2.2 s warning, never in or near a base |
 | 2A | Attack button | Notices hold and release | Blades still swing on press, with the same timing |
 | 2B | Clone behaviour | Orders | "Follow" is today's code, unchanged |
 | 3A, 3B, 5A | Fighter limit | 48, 53, 58, 68 | Phone test first; only grows with larger bases |
 | 4A | Closed gates | Can break during a raid | Only at castles, only during a raid |
 | 4A | Clone paths | Learn side openings | Old paths are used when no wall is broken |
+| 5B | Map centre | The King takes one Brawler's place, and Brawlers fall to 8 | Switch; back to normal when he leaves |
 | 5A | Clone training | Kept while a clone isn't owned | Same result for anyone who hasn't done a rebirth |
 
 If a release needs to change something not in this table, add it here first and say why.

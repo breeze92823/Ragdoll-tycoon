@@ -9,6 +9,8 @@ import { collide } from '../sim/nav.js'
 import { decodeSnapshot, NET_RATE, ROOM_SIZE, swapSlot, toServer } from '../sim/protocol.js'
 import { describe, STAGE } from '../sim/director.js'
 import { checkBuy, checkEvolve, checkTrain, readTraining, packBase, refreshBlocks, setLevel } from '../sim/base.js'
+import { setSwitches } from '../sim/switches.js'
+import { GAME_VERSION, VERSION_REFUSED } from '../sim/version.js'
 import { hasServer, joinRoom, wantsRoomNow } from './net.js'
 
 const DELAY = 0.1 // s the others are drawn behind, so there is always a newer snapshot to blend to
@@ -52,7 +54,7 @@ class NetDirector {
 
 export class NetGame {
   // hooks: joinOptions() -> {options, userId}; onState(online, info); onRoster(list); onEmote(local seat, id);
-  // onItem(msg); reset() (the views forget what they were drawing).
+  // onItem(msg); reset() (the views forget what they were drawing); onOutdated() (the server is another build).
   constructor(sim, hooks) {
     this.sim = sim
     this.hooks = hooks
@@ -86,11 +88,12 @@ export class NetGame {
     try {
       const { options, userId } = this.hooks.joinOptions()
       this.joinedAs = userId
-      const { room, relay } = await joinRoom({ ...options, resume: this.resume }, userId)
+      const { room, relay } = await joinRoom({ ...options, resume: this.resume, v: GAME_VERSION }, userId)
       this.retry = 2
       this.attach(room, relay)
     } catch (err) {
       console.info(`[net] no server (playing with bots; retrying in ${this.retry}s)`, err?.message ?? err)
+      if (err?.code === VERSION_REFUSED) this.hooks.onOutdated?.()
       this.wait()
     } finally {
       this.connecting = false
@@ -131,6 +134,7 @@ export class NetGame {
     on('welcome', (m) => {
       this.seat = m.seat
       this.resume = m.resume
+      setSwitches(m.switches)
       this.hooks.onWelcome?.(m)
       this.roomRef = relay ? `${relay}~${room.roomId}` : room.roomId
       this.identify()
@@ -158,6 +162,7 @@ export class NetGame {
     on('base', (m) => this.hooks.onBase?.(m))
     on('item', (m) => this.hooks.onItem?.(m))
     on('reset', () => this.hooks.onWiped?.())
+    on('switches', (m) => setSwitches(m))
     // A lost connection goes straight back to the bots and rejoins from the matchmaker (which is
     // also how players move off a server being replaced), so the SDK's own rejoin is off.
     if (room.reconnection) room.reconnection.enabled = false
@@ -181,6 +186,7 @@ export class NetGame {
   // Back to the offline game with bots, on the progress held in memory.
   drop() {
     this.ids++
+    setSwitches(null) // no room, no new features
     this.room = null
     this.roster = []
     this.localRoster = []

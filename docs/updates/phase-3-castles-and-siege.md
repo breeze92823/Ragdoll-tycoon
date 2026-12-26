@@ -4,12 +4,12 @@ Shared rules, keys and base positions are in the [overview](00-overview.md). Pri
 
 **Goal:** give players a big dream they can see across the map, and exciting weapons to defend it.
 **Safety:** follow [safe updates](safe-updates.md). Existing play and progress must not change.
-**Needs first:** Phase 2's hold-and-release input and flying objects.
+**Needs first:** releases 2A (hold-and-release input, flying objects) and 2C (Siege Hour).
 **Network format changes:** yes. Release frontend and backend together.
-**Not yet:** nobody can damage or rob a base until Phase 4.
+**Not yet:** nobody can damage or rob a base until Phase 4. Until release 4B, only bot castles can be raided.
 
 **Release in two steps**
-- **3A:** Keep, catapult, barrels and breakable props. Up to 7 army places, 53 fighters.
+- **3A:** Keep, catapult, barrels and breakable props. Up to 7 army places, 53 fighters. **Released before Archer clones and orders (2B),** so top players have something big to save for.
 - **3B:** Castle, cannons, elite clones and [decoration](live-events.md). Up to 8 army places, 58 fighters.
 
 ## What the player gets
@@ -202,6 +202,7 @@ Sell siege weapons in a new "Siege" tab of the Weapon Rack menu.
 - Players reaching Keep and Castle, and playtime when they do.
 - Siege purchases, shots, hits and catapults destroyed.
 - Deaths by siege weapon, split into teams above and below Keep.
+- Share of rooms with two or more real players at Castle or above at the same time. This decides when [player raids](phase-4-castle-raids.md) are released.
 - Frame rate by device type before and after the fighter limit changes.
 
 ## Build order
@@ -210,7 +211,7 @@ Sell siege weapons in a new "Siege" tab of the Weapon Rack menu.
 2. Keep values, sections and simple walls, then the final Keep look.
 3. Catapult inside the base, using the Siege Hour work.
 4. Pushing and destroying the catapult.
-5. Barrels and props, bots, goals, sound; phone tests. **Release 3A.**
+5. Barrels and props, bots, goals, sound; phone tests. **Release 3A.** Release 2B follows.
 6. Castle values, fourth machine, sections and look.
 7. Cannons and elite clones.
 8. Decoration, bots, goals, sound; phone tests. **Release 3B.**

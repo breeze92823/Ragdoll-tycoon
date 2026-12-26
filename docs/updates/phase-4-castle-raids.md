@@ -9,7 +9,13 @@ Shared rules, keys and base positions are in the [overview](00-overview.md). Pri
 
 **Release in two steps**
 - **4A, Step A:** only bot castles can be raided, plus defence practice.
-- **4B, Step B:** player castles too, with Stronger Gate, Vault and rivals, once Step A's numbers look healthy. Use a server setting, so it can be turned off without a new release.
+- **4B, Step B:** player castles too, with Stronger Gate, Vault and rivals. **Released after Citadel and rebirth (5A) and the King (5B).** Use a server setting, so it can be turned off without a new release.
+
+**Build 4B only when both are true**
+1. Step A's numbers look healthy.
+2. In at least 20% of rooms, two or more real players at Castle or above were there at the same time, two weeks in a row. This is a starting value.
+
+Player raids in rooms without a second Castle player would look broken. If the second condition isn't met, keep improving bot raids and add seasons. Nothing else except 5C waits for 4B.
 
 ## What the player gets
 
@@ -114,7 +120,7 @@ The game pays most of the reward. Raiding is worth the risk, and being raided st
 - The owner respawns in their base in 4 s, as today.
 - Clones ordered to Defend run to the broken part or the chest.
 - Defeating a raider inside the castle pays $150 extra.
-- Holding the owner's order button for 1 s during an alarm calls the whole army home.
+- Holding the order button (F) for 1 s during an alarm calls the whole army home.
 
 ### Defence practice (4A)
 
@@ -219,12 +225,15 @@ Save both players at once when the chest opens and again when the raid ends. If 
 2. Raid steps, bag and pay against bot castles.
 3. Alarm, timer, damage looks and result screen.
 4. Ram and defence practice.
-5. **Release Step A** and watch the numbers.
+5. **Release Step A (4A)** and watch the numbers. Releases 5A and 5B follow; check the two conditions for 4B.
 6. Stronger Gate, Vault, shields, player losses, leaving rules, revenge and rivals.
-7. **Release Step B** with the setting off, then turn it on.
+7. **Release Step B (4B)** with the setting off, then turn it on.
 
 ## Done when
 
+- [ ] Calling the army home never blows the horn.
+- [ ] Raids work against a Citadel with 10 army places and 68 fighters in the room.
+- [ ] A rebirth in the middle of any raid state is refused, and a player who has just done one can't be raided.
 - [ ] A player below Castle can neither raid nor be raided.
 - [ ] With two friends raiding each other all day, the game's part stops after two raids per victim.
 - [ ] No situation takes more than $3,000 from an owner in one raid.

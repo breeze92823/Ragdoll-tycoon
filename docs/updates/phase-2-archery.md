@@ -7,9 +7,10 @@ Shared rules, keys and base positions are in the [overview](00-overview.md). Pri
 **Needs first:** the Phase 1 Weapon Rack and two weapon slots.
 **Network format changes:** yes. Release frontend and backend together.
 
-**Release in two steps**
-- **2A:** Bow, Crossbow and [Siege Hour](live-events.md), which lets every player fire a catapult early.
-- **2B:** Archer clone, clone orders and the reinforcement horn.
+**Release in three steps**
+- **2A:** Bow and Crossbow.
+- **2C:** [Siege Hour](live-events.md), which lets every player fire a catapult early.
+- **2B:** Archer clone, clone orders and the reinforcement horn. **Released after the Keep (3A).**
 
 ## What the player gets
 
@@ -22,13 +23,25 @@ They buy a bow, put it in slot 2, and soften enemies before switching to a blade
 | Unlock | Fort | Fortress |
 | Price | $20,000 | $40,000 |
 | Control | Hold to draw, release to shoot | Press to shoot |
-| Damage | 10 at once, up to 34 fully drawn | 58, counts as a heavy hit |
-| Time | 0.9 s for a full draw | 1.9 s reload |
+| Damage | 10 at the shortest draw, up to 34 fully drawn | 58, counts as a heavy hit |
+| Time | Shortest draw 0.3 s, full draw 0.9 s, then 0.25 s before the next draw | 1.9 s reload |
 | Arrow speed | 34 m/s | 44 m/s |
 | Range | 28 m | 28 m |
 | Moving | 60% speed while drawing | 75% speed while reloading |
 
-Both deal about 30 damage a second. The katana deals about 77, so blades must win up close.
+At best, both deal about 30 damage a second. The katana deals about 77, so blades must win up close.
+
+**Tapping the bow must never be the best way to use it**
+
+| Bow use | Damage | Time per shot | Damage a second |
+|---|---|---|---|
+| Quick tap | 10 | 0.55 s | 18 |
+| Half draw (0.6 s) | 22 | 0.85 s | 26 |
+| Full draw | 34 | 1.15 s | 30 |
+
+- Letting go before 0.3 s still shoots, but only once 0.3 s has passed.
+- Damage rises evenly from 0.3 s to 0.9 s.
+- The server checks the shortest draw and the wait itself. Without them, fast tapping could deal about 83 damage a second.
 
 **Shared rules**
 - Ammunition is unlimited. There is nothing to collect or buy.
@@ -107,7 +120,7 @@ Press F or tap the order button to change the order. The army confirms with a sh
 | Effect | 3 extra plain clones for 45 s |
 | Wait before the next charge starts | 2 min |
 
-- A charged horn glows beside the order button. Tap it, or hold F for 0.5 s. All three clones jump out of the ground around the hero with a horn call.
+- The horn has its own touch button beside the order button, shown only to players who own it, and its own key, H. It glows when charged. One press blows it. All three clones jump out of the ground around the hero with a horn call.
 - They use no army places and don't train or mutate. They follow the current order and turn to confetti when time is up.
 - They take Brawler places: 3 fewer Brawlers appear while they are there, never fewer than 4 in the room. If there is no room, the horn stays charged.
 - A room allows 3 horns at once. Bots don't use horns.
@@ -152,7 +165,7 @@ No other save changes.
 | Network | Flying arrows in each update, about 12 bytes each; draw state and order |
 | Server room | Draw, release, shoot and order requests |
 | Drawing | Bow, crossbow and arrow models, draw poses, Archer clothes, stuck arrows |
-| Interface | Crosshair, draw ring, order button |
+| Interface | Crosshair, draw ring, order button, separate horn button |
 | Sound | Draw, release, hit, wall hit and reload |
 
 With all 48 arrows in the air, the network adds about 0.6 KB per update. Measure this in a full room.
@@ -169,23 +182,26 @@ With all 48 arrows in the air, the network adds about 0.6 KB per update. Measure
 1. Arrow flight and collision with simple shapes and tests.
 2. Bow with hold and release, on mouse and touch.
 3. Crossbow.
-4. Siege Hour: rock flight over fences, landing circle and controls, which Phase 3 reuses.
-5. Bots with bows, models, sound and goals; full-room network and phone tests. **Release 2A.**
-6. Archer clone.
-7. Clone orders and horn.
-8. Full-room network and phone tests. **Release 2B.**
+4. Bots with bows, models, sound and goals; full-room network and phone tests. **Release 2A.**
+5. Siege Hour: rock flight over fences, landing circle and controls, which Phase 3 reuses; phone tests. **Release 2C.**
+6. Phase 3's release 3A comes here.
+7. Archer clone.
+8. Clone orders and horn.
+9. Full-room network and phone tests. **Release 2B.**
 
 ## Done when
 
 - [ ] An arrow never passes through a fence, wall or closed gate at any frame rate.
 - [ ] An arrow passes through an open gate.
+- [ ] Tapping the bow as fast as possible deals less damage a second than full draws, also with a changed client.
+- [ ] The horn and the clone order can't be triggered by the same press.
 - [ ] A katana user who reaches an archer wins most equal fights.
 - [ ] Two players see the same arrow hit the same target with 150 ms of delay.
 - [ ] Drawing, aiming and shooting work with one thumb while the other moves.
 - [ ] No more than three Archers shoot at one hero.
 - [ ] Sumos take half damage from arrows and cannot be killed from complete safety by one bow user.
 - [ ] Follow behaves exactly like the game before this update.
-- [ ] Three horns at once never go over 48 fighters.
+- [ ] Three horns at once never go over the fighter limit (53 when 2B is released).
 - [ ] Horn clones always leave after 45 s, also when their hero dies or leaves.
 - [ ] A player without a ranged weapon is never stuck on a ranged goal.
 - [ ] A mid-range phone keeps its previous frame rate in a full fight with Archers.

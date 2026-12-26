@@ -16,23 +16,30 @@ Read this first. It holds what all specs share, so they don't repeat it.
 
 ## Release order
 
-Small releases, one at a time. Each gives players something new and shows clearly what helped.
+Small releases, one at a time, **in the order of this table**. Each gives players something new and shows clearly what helped. The number is the phase whose spec describes the release, so the numbers don't run in order.
 
 | Release | Players get | Why it keeps them |
 |---|---|---|
-| **0A** | Daily chest and quests, already built | A reason to come back tomorrow, and the baseline |
-| **0B** | Next unlock bar, Battle Track, comeback help; behind the scenes, version check and feature switches | Longer first sessions |
+| **0A** | Daily chest and quests, already built, with the ragdoll settling fix | A reason to come back tomorrow, and the baseline |
+| **0B** | Nothing to see: version check, feature switches and safety tests | Later updates can't break the game |
+| **0C** | Next unlock bar, Battle Track, comeback help | Longer first sessions |
 | **1A** | Weapon Rack, Greatsword, training dummy, daily weapon trial | First real choice and a taste of what's next |
-| **1B** | War Hammer, Dual Blades, Odachi, mastery, offline cash, event clock, weekly quests, collection book | Variety in every session |
-| **2A** | Bow, Crossbow, Siege Hour | The best toy, for everyone, early |
-| **2B** | Archer clone, clone orders, reinforcement horn | A bigger army that listens |
+| **1B** | War Hammer, Dual Blades, Odachi, mastery | A fighting style of their own |
+| **1C** | Optional events, weekly quests, offline cash, collection book | Variety in every session |
+| **2A** | Bow, Crossbow | A second way to fight |
+| **2C** | Siege Hour | The best toy, for everyone, early |
 | **3A** | Keep in sections, own catapult, barrels and breakable props | A visible dream that grows every 10 minutes |
+| **2B** | Archer clone, clone orders, reinforcement horn | A bigger army that listens |
 | **3B** | Castle, cannons, 8 army places, elite clones, decoration | Pride and showing off |
 | **4A** | Raids on bot castles, defence practice | Risk with nothing to lose |
-| **4B** | Raids on player castles, rivals and revenge | Rivalry |
 | **5A** | Citadel, 10 army places, rebirth | A fresh start with a permanent reward |
 | **5B** | The Ragdoll King | Playing together |
+| **4B** | Raids on player castles, rivals and revenge | Rivalry; only when [enough rooms have two Castle players](phase-4-castle-raids.md) |
 | **5C** | Weekly raid board, clans | Friends; only when rooms are busy |
+
+**Why this order**
+- The Keep comes before Archer clones and orders, because top players run out of new things to buy after about an hour and a half of play.
+- Citadel and rebirth don't wait for player raids. Those need two Castle players in one room, which may be rare for a long time.
 
 After 5A, a [season](live-events.md) about every 6 weeks keeps the game fresh.
 
@@ -49,7 +56,7 @@ Do not build these again:
 - Saving for Bloxity guests. Only players with no token at all are not saved, which was a deliberate choice.
 - GameAnalytics tracking.
 
-The daily chest and quests were not committed when this was written. Release 0A does that.
+The daily chest, quests and ragdoll settling fix were committed together on 26 December 2026. They are release 0A.
 
 ## Economy
 
@@ -117,17 +124,21 @@ Anti-cheat work is out of scope for now. The server already decides cash and dam
 | WASD / arrows, Shift, Space, Esc | Move, sprint, jump, release mouse | In use |
 | Click, E | Attack, interact | In use |
 | Q, R, V, N | Daily, go home, camera mode, night | In use |
+| G | Watch a video to revive | In use |
 | 1, 2 | Swap weapon | Phase 1 |
-| F | Clone order | Phase 2 |
+| F | Tap: next clone order. Hold 1 s during a raid alarm: call the army home | 2B, 4B |
+| H | Reinforcement horn | 2B |
+
+One key or button never gets two different hold actions.
 
 ## Fighter limit
 
 | Phase | Largest army | Fighters needed (5 bases + 13 Brawlers) |
 |---|---|---|
-| Today to 2B | 6 | 48, exactly today's limit |
-| 3A | 7 | 53 |
-| 3B to 4B | 8 | 58 |
-| 5A | 10 | 68 |
+| Today to 2C | 6 | 48, exactly today's limit |
+| 3A and 2B | 7 | 53 |
+| 3B and 4A | 8 | 58 |
+| 5A and later | 10 | 68 |
 
 The horn (2B) uses Brawler places and elite clones (3B) use three army places for one body, so neither needs more fighters.
 

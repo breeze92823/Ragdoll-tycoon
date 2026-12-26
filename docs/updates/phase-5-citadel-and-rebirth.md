@@ -4,10 +4,10 @@ Shared rules, keys and base positions are in the [overview](00-overview.md). Pri
 
 **Goal:** keep the best players for the long term.
 **Safety:** follow [safe updates](safe-updates.md). Existing play and progress must not change.
-**Needs first:** Phase 4 Step B running well.
+**Needs first:** release 4A (raids on bot castles). It doesn't wait for player raids (4B).
 **Network format changes:** yes. Release frontend and backend together.
 
-**Release in three parts:** 5A Citadel and rebirth, 5B boss, 5C clans and weekly raid boards. Part 5C has its own condition below.
+**Release in three parts:** 5A Citadel and rebirth, 5B boss, 5C clans and weekly raid boards. Player raids (4B) come between 5B and 5C. Both 4B and 5C have their own conditions.
 
 ## What the player gets
 
@@ -29,7 +29,7 @@ They build the largest base in the game, then choose to start again with a perma
 | Offline cash per hour | $1,600 | $2,200 |
 
 - Look: white stone, bronze roofs, a tall gatehouse and torches. It must stand out from every other base.
-- Raids use Castle rules. Citadel buildings have 20% more health.
+- Raids use Castle rules. Until 4B, only bot castles can be raided. Citadel buildings have 20% more health.
 - Raise the fighter limit from 58 to **68**. An update grows to about 2.9 KB by my count.
 - Repeat Phase 3's phone test first. If it fails, use 9 army places, which needs 63 fighters.
 
@@ -92,7 +92,7 @@ Kept training and weapons should make real runs faster. Measure before changing 
 4. The player holds a button for 3 s to confirm.
 5. The base breaks apart in a big ragdoll show, a new Camp appears, and the room is told.
 
-Rebirth is refused during a raid, while carrying a bag, or while dead. The player gets a 10-minute raid shield, although at Camp they can't be raided anyway.
+Rebirth is refused during a raid, while carrying a bag, or while dead. No raid shield is needed, because a Camp can't be raided.
 
 # Part 5B: The Ragdoll King
 
@@ -129,7 +129,7 @@ Health travels over the network with an upper limit of about 6,550, so 6,500 is 
 
 # Part 5C: Clans and weekly raid boards
 
-**Build this only when half of all rooms have at least 3 real players for two weeks in a row.** Clans in empty rooms make a game feel dead.
+**Build this only after 4B, and when half of all rooms have at least 3 real players for two weeks in a row.** Clans in empty rooms make a game feel dead.
 
 ## Weekly raid board
 

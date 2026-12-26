@@ -7,9 +7,10 @@ Shared rules, keys and base positions are in the [overview](00-overview.md). Pri
 **Needs first:** Phase 0 released.
 **Network format changes:** yes. Release frontend and backend together.
 
-**Release in two steps**
+**Release in three steps**
 - **1A:** Weapon Rack, two slots, Greatsword, training dummy and daily trial.
-- **1B:** War Hammer, Dual Blades, Odachi, mastery, offline earnings, and the [event clock, weekly quests and collection book](live-events.md).
+- **1B:** War Hammer, Dual Blades, Odachi and mastery.
+- **1C:** offline earnings, and the [event clock with optional events, weekly quests and collection book](live-events.md).
 
 ## What the player gets
 
@@ -77,7 +78,7 @@ A Weapon Rack appears in the base. They buy blades, carry two, and swap in the m
 - The bottom HUD shows both slots with the active one highlighted.
 - Both weapons and the active slot survive death and rejoining.
 
-## 4. Weapon mastery
+## 4. Weapon mastery (1B)
 
 Hero kills with a weapon raise its mastery. **Looks only, never damage.**
 
@@ -92,7 +93,7 @@ Hero kills with a weapon raise its mastery. **Looks only, never damage.**
 - Players choose any unlocked look in the Weapon Rack.
 - Reaching a tier shows an announcement for the player only.
 
-## 5. Offline earnings
+## 5. Offline earnings (1C)
 
 | Base level | Per hour away | Maximum (8 hours) |
 |---|---|---|
@@ -108,7 +109,7 @@ Hero kills with a weapon raise its mastery. **Looks only, never damage.**
 - Uses the server's clock and the last saved time. The new time is stored at once, so it can't be paid twice.
 - Rooms only, for players with a save. Reconnecting after a dropped connection doesn't count as being away.
 
-## 6. "Coming soon" sign
+## 6. "Coming soon" sign (1C)
 
 A small covered crate beside the rack reads "Archery: coming soon". It isn't clickable and shows no date.
 
@@ -159,9 +160,10 @@ Always keep writing the old single weapon field, with a Longsword or Katana the 
 3. Rack menu, purchases, trial and training dummy.
 4. Greatsword model, trail and sounds; phone tests. **Release 1A.**
 5. War Hammer, Dual Blades with the second-hand blade, and Odachi.
-6. Mastery and collection book.
-7. Offline earnings, event clock, weekly quests and the sign.
-8. Balance tests, then phone tests. **Release 1B.**
+6. Mastery.
+7. Balance tests, then phone tests. **Release 1B.**
+8. Offline earnings, weekly quests, collection book and the sign.
+9. Event clock and the four optional events; phone tests. **Release 1C.**
 
 ## Done when
 

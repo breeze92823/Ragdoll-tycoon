@@ -87,8 +87,23 @@ Each row buys everything available at that level, then the next level. Days assu
 
 - **Day 1** ends at Fort with new weapons to want.
 - **Day 2** reaches Fortress.
-- **Day 7** has a Castle, raids and the first rebirth within reach. This is on purpose: 7-day return is the number to win.
+- **Day 7** has a Castle, raids on bot castles and the first rebirth within reach. This is on purpose: 7-day return is the number to win.
 - **After day 9**, the reasons to stay are training, rebirth, the collection book, the weekly quests and rivals.
+
+**How long there is something to buy, by release**
+
+| After release | Everything on sale, without training and looks | Play time to buy it all |
+|---|---|---|
+| Today | $110,500 | under 1 h |
+| 2C | $236,500 | about 1.4 h |
+| 3A | $391,500 | about 2.2 h |
+| 2B | $418,500 | about 2.4 h |
+| 3B | $758,500 | about 4.0 h |
+| 4A | $788,500 | about 4.1 h |
+| 5A | $1,268,500 | about 6.1 h |
+| 4B | $1,318,500 | about 6.3 h |
+
+This is why the Keep (3A) comes before Archer clones and orders (2B), and why Citadel and rebirth (5A) don't wait for player raids (4B).
 
 Relaxed players need about twice the play time. The daily rewards below help them most, because they are fixed amounts.
 
@@ -112,6 +127,8 @@ Relaxed players need about twice the play time. The daily rewards below help the
 - **Welcome back:** after 3 or more days away, double cash for kills in the first 10 minutes of fighting. At most once every 7 days.
 
 ## Raids
+
+Bot castles pay from release 4A. Everything about owners losing cash starts with 4B.
 
 Old raid pay was at most $6,000, about 90 seconds of ordinary fighting. Nobody would risk a raid for that. The game now pays most of the reward, so raiders win more and victims still lose little.
 
